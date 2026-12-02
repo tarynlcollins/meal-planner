@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { Photo } from '../components/Photo'
 import { displayIngredient } from '../lib/ingredients'
 import { useRecipe, useRecipeActions } from '../lib/useRecipes'
-import { COURSES, formatMinutes, totalTime, type Ingredient, type Step } from '../lib/types'
+import { COURSES, formatMinutes, totalTime, type Ingredient, type Nutrition, type Step } from '../lib/types'
 
 export default function RecipeView() {
   const { id } = useParams()
@@ -13,6 +13,8 @@ export default function RecipeView() {
   const nav = useNavigate()
   const [servings, setServings] = useState<number | null>(null)
   const [tab, setTab] = useState<'ingredients' | 'steps'>('ingredients')
+  const [search] = useSearchParams()
+  const justImported = search.get('imported') === '1'
 
   if (recipe === undefined) return <div className="page"><div className="hero skeleton" /></div>
   if (recipe === null)
@@ -57,6 +59,11 @@ export default function RecipeView() {
           {course && <span className="pill pill-green">{course}</span>}
           {recipe.tags.map((t) => <span key={t} className="pill">{t}</span>)}
         </div>
+        {justImported && (
+          <p className="imported-note">
+            <Icon name="sparkle" size={16} /> Imported! Give it a quick look, and tap <Icon name="edit" size={14} /> if anything needs fixing.
+          </p>
+        )}
         <h1>{recipe.title}</h1>
         {recipe.description && <p className="lede">{recipe.description}</p>}
 
@@ -113,6 +120,7 @@ export default function RecipeView() {
             <p>{recipe.notes}</p>
           </section>
         )}
+        {recipe.nutrition && <NutritionRow n={recipe.nutrition} />}
         {recipe.sourceUrl && (
           <a className="source" href={recipe.sourceUrl} target="_blank" rel="noreferrer">
             <Icon name="external" size={16} /> {recipe.sourceName || new URL(recipe.sourceUrl).hostname.replace(/^www\./, '')}
@@ -162,5 +170,23 @@ export function Stars({ value, onChange }: { value: number; onChange?: (n: numbe
         </button>
       ))}
     </div>
+  )
+}
+
+function NutritionRow({ n }: { n: Nutrition }) {
+  const items: [string, string | undefined][] = [
+    ['Calories', n.calories], ['Protein', n.protein], ['Carbs', n.carbohydrate], ['Fat', n.fat], ['Fiber', n.fiber], ['Sugar', n.sugar], ['Sodium', n.sodium],
+  ]
+  const shown = items.filter(([, v]) => v)
+  if (!shown.length) return null
+  return (
+    <section className="nutrition">
+      <h2>Nutrition <small>per serving</small></h2>
+      <div className="nut-grid">
+        {shown.map(([k, v]) => (
+          <div key={k}><strong>{v}</strong><span>{k}</span></div>
+        ))}
+      </div>
+    </section>
   )
 }

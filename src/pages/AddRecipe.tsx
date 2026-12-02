@@ -1,0 +1,244 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Icon } from '../components/Icon'
+import { Photo } from '../components/Photo'
+import { fetchRecipeFromUrl, firstUrl, ImportError, keepPhoto } from '../lib/importer'
+import { parsePlanToEatCsv, type PlanToEatRecipe } from '../lib/plantoeat'
+import { repo } from '../lib/repo'
+import { isDemo } from '../lib/supabase'
+import { useRecipeActions, useRecipes } from '../lib/useRecipes'
+
+export default function AddRecipe() {
+  const [params] = useSearchParams()
+  const shared = firstUrl([params.get('url'), params.get('text'), params.get('title')].filter(Boolean).join(' '))
+
+  return (
+    <div className="page add">
+      <header className="add-head">
+        <button className="round-btn" onClick={() => history.back()} aria-label="Back"><Icon name="back" /></button>
+        <h1>Add a recipe</h1>
+      </header>
+      <LinkImport initialUrl={shared} />
+      <div className="add-grid">
+        <Link to="/recipes/new" className="add-option">
+          <span className="add-icon"><Icon name="edit" size={22} /></span>
+          <div><h3>Type it in</h3><p>Grandma's card, a cookbook, your own creation.</p></div>
+        </Link>
+        <PlanToEatImport />
+      </div>
+    </div>
+  )
+}
+
+/* ---------------- paste a link ---------------- */
+
+function LinkImport({ initialUrl }: { initialUrl?: string }) {
+  const [url, setUrl] = useState(initialUrl ?? '')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<ImportError | null>(null)
+  const { recipes } = useRecipes()
+  const { save } = useRecipeActions()
+  const nav = useNavigate()
+  const started = useRef(false)
+
+  async function go(raw = url) {
+    const link = firstUrl(raw) ?? raw.trim()
+    if (!link) return
+    const clean = link.replace(/[?#].*$/, '')
+    const dupe = recipes?.find((r) => r.externalId === clean || r.sourceUrl === link)
+    if (dupe) return nav(`/recipes/${dupe.id}`)
+    setBusy(true)
+    setErr(null)
+    try {
+      const draft = await fetchRecipeFromUrl(link)
+      draft.photoUrl = await keepPhoto(draft.photoUrl)
+      const saved = await save(draft)
+      nav(`/recipes/${saved.id}?imported=1`, { replace: true })
+    } catch (e) {
+      setErr(e instanceof ImportError ? e : new ImportError('Something went wrong. Please try again.'))
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    if (initialUrl && !started.current && recipes) {
+      started.current = true
+      go(initialUrl)
+    }
+  }, [initialUrl, recipes])
+
+  async function pasteFromClipboard() {
+    try {
+      const t = await navigator.clipboard.readText()
+      if (t) {
+        setUrl(t)
+        go(t)
+      }
+    } catch {
+      /* clipboard not allowed; she can paste by hand */
+    }
+  }
+
+  return (
+    <section className="link-card">
+      <span className="add-icon"><Icon name="link" size={22} /></span>
+      <h2>Paste a recipe link</h2>
+      <p>From any recipe website. Basil grabs the photo, ingredients and steps.</p>
+      <form
+        className="link-row"
+        onSubmit={(e) => {
+          e.preventDefault()
+          go()
+        }}
+      >
+        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" inputMode="url" aria-label="Recipe link" disabled={busy} />
+        {url ? (
+          <button className="btn btn-primary" disabled={busy}>{busy ? <span className="spinner" /> : 'Import'}</button>
+        ) : (
+          <button type="button" className="btn btn-primary" onClick={pasteFromClipboard}>Paste</button>
+        )}
+      </form>
+      {busy && <p className="muted">Reading the recipe…</p>}
+      {err && (
+        <div className="error">
+          {err.message}
+          {err.partial && (
+            <>
+              {' '}
+              <Link to="/recipes/new" state={{ prefill: err.partial }} className="inline-link">Fill it in myself →</Link>
+            </>
+          )}
+        </div>
+      )}
+      {isDemo && <p className="muted">Link import needs the online version of the app.</p>}
+    </section>
+  )
+}
+
+/* ---------------- Plan to Eat export ---------------- */
+
+type Phase = { kind: 'pick' } | { kind: 'preview'; items: PlanToEatRecipe[] } | { kind: 'running'; done: number; total: number } | { kind: 'done'; count: number; failed: string[] }
+
+function PlanToEatImport() {
+  const [phase, setPhase] = useState<Phase>({ kind: 'pick' })
+  const [picked, setPicked] = useState<Set<number>>(new Set())
+  const [err, setErr] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
+  const panelRef = useRef<HTMLElement>(null)
+  const { recipes, reload } = useRecipes()
+  useEffect(() => {
+    if (phase.kind !== 'pick') panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [phase.kind])
+
+  const existing = useMemo(() => new Set(recipes?.filter((r) => r.source === 'plantoeat').map((r) => r.externalId)), [recipes])
+
+  async function onFile(f?: File) {
+    if (!f) return
+    setErr('')
+    try {
+      const items = parsePlanToEatCsv(await f.text())
+      if (!items.length) return setErr('No recipes found in that file. It should be the CSV from Plan to Eat’s Export Recipes.')
+      setPicked(new Set(items.map((it, i) => (it.flaggedDelete || existing.has(it.draft.externalId) ? -1 : i)).filter((i) => i >= 0)))
+      setPhase({ kind: 'preview', items })
+    } catch {
+      setErr('Couldn’t read that file.')
+    }
+  }
+
+  async function run(items: PlanToEatRecipe[]) {
+    const todo = items.filter((_, i) => picked.has(i)).map((it) => it.draft)
+    const failed: string[] = []
+    let done = 0
+    setPhase({ kind: 'running', done, total: todo.length })
+    const queue = [...todo]
+    const worker = async () => {
+      for (let d = queue.shift(); d; d = queue.shift()) {
+        try {
+          await repo.save({ ...d, photoUrl: await keepPhoto(d.photoUrl) })
+        } catch {
+          failed.push(d.title)
+        }
+        setPhase({ kind: 'running', done: ++done, total: todo.length })
+      }
+    }
+    await Promise.all([worker(), worker(), worker()])
+    await reload()
+    setPhase({ kind: 'done', count: todo.length - failed.length, failed })
+  }
+
+  if (phase.kind === 'pick')
+    return (
+      <button className="add-option" onClick={() => fileRef.current?.click()}>
+        <span className="add-icon pte"><Icon name="book" size={22} /></span>
+        <div>
+          <h3>Import from Plan to Eat</h3>
+          <p>Choose the file from Plan to Eat’s <b>Account › Export Recipes</b>.</p>
+          {err && <p className="error">{err}</p>}
+        </div>
+        <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => onFile(e.target.files?.[0])} />
+      </button>
+    )
+
+  if (phase.kind === 'running')
+    return (
+      <section className="pte-panel" ref={panelRef}>
+        <h3>Bringing your recipes over…</h3>
+        <div className="progress"><div style={{ width: `${(phase.done / phase.total) * 100}%` }} /></div>
+        <p className="muted">{phase.done} of {phase.total} · copying photos too, so keep this screen open</p>
+      </section>
+    )
+
+  if (phase.kind === 'done')
+    return (
+      <section className="pte-panel center" ref={panelRef}>
+        <div className="empty-emoji">🎉</div>
+        <h3>{phase.count} recipes imported</h3>
+        {phase.failed.length > 0 && <p className="error">These didn’t make it: {phase.failed.join(', ')}</p>}
+        <Link to="/" className="btn btn-primary">See my recipes</Link>
+      </section>
+    )
+
+  const { items } = phase
+  const flagged = items.filter((i) => i.flaggedDelete).length
+  const already = items.filter((i) => existing.has(i.draft.externalId)).length
+  const toggle = (i: number) => setPicked((p) => {
+    const n = new Set(p)
+    if (n.has(i)) n.delete(i)
+    else n.add(i)
+    return n
+  })
+
+  return (
+    <section className="pte-panel" ref={panelRef}>
+      <div className="pte-top">
+        <div>
+          <h3>{items.length} recipes found</h3>
+          <p className="muted">
+            {[flagged && `${flagged} tagged “Delete?” left unticked`, already && `${already} already in Basil`].filter(Boolean).join(' · ') || 'Untick any you don’t want.'}
+          </p>
+        </div>
+        <button className="btn btn-primary" disabled={!picked.size} onClick={() => run(items)}>
+          Import {picked.size}
+        </button>
+      </div>
+      <ul className="pte-list">
+        {items.map((it, i) => (
+          <li key={i}>
+            <label>
+              <input type="checkbox" checked={picked.has(i)} onChange={() => toggle(i)} />
+              <div className="pte-thumb"><Photo src={it.draft.photoUrl} title={it.draft.title} /></div>
+              <div className="pte-text">
+                <strong>{it.draft.title}</strong>
+                <span>
+                  {it.draft.ingredients.length} ingredients · {it.draft.steps.length} steps
+                  {it.flaggedDelete && <em className="tag-warn">Delete?</em>}
+                  {existing.has(it.draft.externalId) && <em className="tag-ok">Already in Basil</em>}
+                </span>
+              </div>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

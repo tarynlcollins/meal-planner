@@ -42,6 +42,19 @@ export interface Step {
 
 export type RecipeSource = 'manual' | 'link' | 'plantoeat'
 
+/** Per serving, as text with units, e.g. { calories: '494', protein: '29.2 g' } */
+export interface Nutrition {
+  calories?: string
+  fat?: string
+  saturatedFat?: string
+  cholesterol?: string
+  sodium?: string
+  carbohydrate?: string
+  fiber?: string
+  sugar?: string
+  protein?: string
+}
+
 export interface Recipe {
   id: string
   title: string
@@ -63,6 +76,7 @@ export interface Recipe {
   rating: number
   favorite: boolean
   notes?: string
+  nutrition?: Nutrition
   ingredients: Ingredient[]
   steps: Step[]
   timesCooked: number

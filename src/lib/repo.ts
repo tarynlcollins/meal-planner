@@ -18,6 +18,13 @@ export interface RecipeRepo {
 const KEY = 'basil.recipes.v1'
 
 class LocalRepo implements RecipeRepo {
+  /** Writes go one at a time so parallel saves (bulk import) don't overwrite each other. */
+  private lock: Promise<unknown> = Promise.resolve()
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.lock.then(fn, fn)
+    this.lock = next.catch(() => {})
+    return next
+  }
   private async all(): Promise<Recipe[]> {
     let list = await get<Recipe[]>(KEY)
     if (!list) {
@@ -32,7 +39,10 @@ class LocalRepo implements RecipeRepo {
   async get(id: string) {
     return (await this.all()).find((r) => r.id === id)
   }
-  async save(draft: RecipeDraft) {
+  save(draft: RecipeDraft) {
+    return this.serial(() => this.saveNow(draft))
+  }
+  private async saveNow(draft: RecipeDraft) {
     const list = await this.all()
     const now = new Date().toISOString()
     const existing = draft.id ? list.find((r) => r.id === draft.id) : undefined
@@ -45,8 +55,8 @@ class LocalRepo implements RecipeRepo {
     await set(KEY, existing ? list.map((r) => (r.id === recipe.id ? recipe : r)) : [recipe, ...list])
     return recipe
   }
-  async remove(id: string) {
-    await set(KEY, (await this.all()).filter((r) => r.id !== id))
+  remove(id: string) {
+    return this.serial(async () => set(KEY, (await this.all()).filter((r) => r.id !== id)))
   }
   async uploadPhoto(file: File) {
     return resizeToDataUrl(file, 1200)

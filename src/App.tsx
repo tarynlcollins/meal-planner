@@ -7,6 +7,7 @@ import RecipeView from './pages/RecipeView'
 import RecipeEdit from './pages/RecipeEdit'
 import ComingSoon from './pages/ComingSoon'
 import Login from './pages/Login'
+import AddRecipe from './pages/AddRecipe'
 
 const NAV = [
   { to: '/', icon: 'book', label: 'Recipes', end: true },
@@ -22,7 +23,7 @@ export default function App() {
   if (!isDemo && !session) return <Login />
 
   // Full-screen pages hide the bottom bar on phones
-  const immersive = /^\/recipes\/.+/.test(loc.pathname)
+  const immersive = /^\/(recipes\/.+|add)/.test(loc.pathname)
 
   return (
     <div className={`shell ${immersive ? 'immersive' : ''}`}>
@@ -47,6 +48,7 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/" element={<Library />} />
+          <Route path="/add" element={<AddRecipe />} />
           <Route path="/recipes/new" element={<RecipeEdit />} />
           <Route path="/recipes/:id" element={<RecipeView />} />
           <Route path="/recipes/:id/edit" element={<RecipeEdit />} />

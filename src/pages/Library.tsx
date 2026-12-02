@@ -39,7 +39,7 @@ export default function Library() {
           <p className="eyebrow">{greeting()}{import.meta.env.VITE_OWNER_NAME ? `, ${import.meta.env.VITE_OWNER_NAME}` : ""}</p>
           <h1>What are we cooking?</h1>
         </div>
-        <Link to="/recipes/new" className="btn btn-primary hide-mobile">
+        <Link to="/add" className="btn btn-primary hide-mobile">
           <Icon name="plus" size={18} /> Add recipe
         </Link>
       </header>
@@ -82,11 +82,11 @@ export default function Library() {
           <div className="empty-emoji">🥕</div>
           <h2>{recipes?.length ? 'Nothing matches that' : 'Your recipe box is empty'}</h2>
           <p>{recipes?.length ? 'Try another word or filter.' : 'Add your first recipe to get started.'}</p>
-          {!recipes?.length && <Link to="/recipes/new" className="btn btn-primary">Add a recipe</Link>}
+          {!recipes?.length && <Link to="/add" className="btn btn-primary">Add or import recipes</Link>}
         </div>
       )}
 
-      <Link to="/recipes/new" className="fab show-mobile" aria-label="Add recipe">
+      <Link to="/add" className="fab show-mobile" aria-label="Add recipe">
         <Icon name="plus" size={26} />
       </Link>
     </div>

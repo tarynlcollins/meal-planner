@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { Photo } from '../components/Photo'
 import { ingredientsToText, parseIngredientBlock, parseStepBlock, stepsToText } from '../lib/ingredients'
@@ -60,9 +60,12 @@ export default function RecipeEdit() {
   const [err, setErr] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const prefill = (useLocation().state as { prefill?: Partial<Recipe> } | null)?.prefill
 
   useEffect(() => {
     if (existing) setF(toForm(existing))
+    else if (isNew && prefill)
+      setF({ ...EMPTY, title: prefill.title ?? '', description: prefill.description ?? '', photoUrl: prefill.photoUrl ?? '', sourceUrl: prefill.sourceUrl ?? '' })
   }, [existing])
 
   const set = <K extends keyof Form>(k: K) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }))
@@ -87,7 +90,7 @@ export default function RecipeEdit() {
     setErr('')
     const draft: RecipeDraft = {
       // keep anything the form doesn't show (cook history, import ids…)
-      ...(existing ?? { source: 'manual', rating: 0, favorite: false, timesCooked: 0 }),
+      ...(existing ?? { source: prefill?.sourceUrl ? 'link' : 'manual', rating: 0, favorite: false, timesCooked: 0 }),
       id: existing?.id,
       title: f.title.trim(),
       description: f.description.trim() || undefined,

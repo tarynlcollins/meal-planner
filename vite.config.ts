@@ -17,6 +17,8 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'any',
         start_url: '/',
+        // Android: lets you "Share" a recipe page straight into Basil
+        share_target: { action: '/add', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -25,6 +27,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
             urlPattern: ({ request }) => request.destination === 'image',

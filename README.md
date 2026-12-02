@@ -22,6 +22,13 @@ saved only in that browser, which is handy for trying things out.
    `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (and optionally `VITE_OWNER_NAME`).
 3. Open the site on your phone and choose **Add to Home Screen**.
 
+## Adding recipes
+- **Paste a link** from any recipe site: the server function `api/import-url.ts`
+  reads the page's schema.org recipe data. On Android you can also *Share* a page to Basil.
+- **Plan to Eat**: Account › Export Recipes, then choose that CSV on the Add screen.
+  Recipes tagged "Delete?" start unticked, and re-importing skips ones already there.
+- Photos are copied into your own storage (`api/fetch-image.ts`) so they keep working.
+
 ## Building blocks
 - React + TypeScript, built with Vite, installable via `vite-plugin-pwa`
 - Supabase for data, login and photos (`src/lib/repo.ts`)

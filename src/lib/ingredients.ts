@@ -26,7 +26,11 @@ const UNIT_ALIASES: Record<string, string[]> = {
   clove: ['clove', 'cloves'],
   can: ['can', 'cans'],
   jar: ['jar', 'jars'],
-  package: ['package', 'packages', 'pkg', 'packet', 'packets'],
+  package: ['package', 'packages', 'pkg', 'pkgs', 'packet', 'packets'],
+  box: ['box', 'boxes'],
+  bag: ['bag', 'bags'],
+  bottle: ['bottle', 'bottles'],
+  container: ['container', 'containers'],
   bunch: ['bunch', 'bunches'],
   head: ['head', 'heads'],
   slice: ['slice', 'slices'],
@@ -47,7 +51,7 @@ const UNIT_LOOKUP: { re: RegExp; unit: string }[] = Object.entries(UNIT_ALIASES)
     unit,
   }))
 
-const NUM = String.raw`(?:\d+\s+\d+\/\d+|\d+\/\d+|\d*\.\d+|\d+(?:[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])?|[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])`
+const NUM = String.raw`(?:\d+\s+\d+\/\d+|\d+-\d+\/\d+|\d+\/\d+|\d*\.\d+|\d+(?:[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])?|[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])`
 const QTY_RE = new RegExp(String.raw`^(${NUM})(?:\s*(?:-|–|to|or)\s*(${NUM}))?\s*`, 'i')
 
 export function parseNumber(s: string): number | undefined {
@@ -60,7 +64,7 @@ export function parseNumber(s: string): number | undefined {
     s = s.replace(uni[0], '').trim()
     if (!s) return total
   }
-  const parts = s.split(/\s+/)
+  const parts = s.split(/[\s-]+/)
   for (const p of parts) {
     if (p.includes('/')) {
       const [a, b] = p.split('/').map(Number)
@@ -77,8 +81,11 @@ export function parseNumber(s: string): number | undefined {
 
 /** Turn one ingredient line into structured data. Never throws; unknown bits go into `name`. */
 export function parseIngredient(line: string, section?: string): Ingredient {
-  const raw = line.trim().replace(/^[-•*▢□]\s*/, '')
-  let rest = raw
+  const raw = line
+    .trim()
+    .replace(/^[-•*▢□]\s*/, '')
+    .replace(/^Info\s+(?=[\d½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])/, '') // scraped meal-kit cards
+  let rest = raw.replace(/\u2044/g, '/')
   let qty: number | undefined
   let qtyMax: number | undefined
   let unit: string | undefined
@@ -111,6 +118,25 @@ export function parseIngredient(line: string, section?: string): Ingredient {
       break
     }
   }
+  // "1-10.5 ounce can soup" really means one 10.5 oz can
+  const CONTAINERS = ['can', 'jar', 'package', 'box', 'bag', 'bottle', 'container']
+  const SIZE_UNITS = ['oz', 'fl oz', 'lb', 'g', 'kg', 'ml', 'l']
+  if (unit && SIZE_UNITS.includes(unit) && qtyMax !== undefined) {
+    const c = rest.match(/^(\w+)\b\s*/)
+    const cu = c && UNIT_LOOKUP.find(({ re }) => re.test(c[1]))?.unit
+    if (cu && CONTAINERS.includes(cu)) {
+      sizeNote = `${qtyMax} ${unit}`
+      qtyMax = undefined
+      unit = cu
+      rest = rest.slice(c![0].length)
+    }
+  }
+  // "1 can (14-ounce) coconut milk"
+  const pkg2 = rest.match(/^\(([^)]+)\)\s*/)
+  if (pkg2 && !sizeNote) {
+    sizeNote = pkg2[1]
+    rest = rest.slice(pkg2[0].length)
+  }
   rest = rest.replace(/^of\s+/i, '')
 
   // Split off notes: anything after a comma, or in trailing parentheses
@@ -141,7 +167,7 @@ export function parseIngredient(line: string, section?: string): Ingredient {
     qtyMax,
     unit,
     name: name.trim() || raw,
-    note: notes.filter(Boolean).join(', ') || undefined,
+    note: notes.filter(Boolean).join(', ').replace(/,\s*,/g, ',') || undefined,
   }
 }
 
@@ -178,7 +204,8 @@ export function parseStepBlock(text: string): Step[] {
       section = h
       continue
     }
-    const t = line.trim().replace(/^(step\s*)?\d+[.)]\s*/i, '')
+    const t = line.trim().replace(/^[-•*]\s*/, '').replace(/^(step\s*)?\d+[.)]\s*/i, '')
+    if (!t) continue
     out.push({ id: newId(), section, text: t })
   }
   return out

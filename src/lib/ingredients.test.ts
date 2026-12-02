@@ -16,6 +16,12 @@ describe('parseIngredient', () => {
     ['a pinch of salt', { qty: 1, unit: 'pinch', name: 'salt' }],
     ['0.5 cup milk', { qty: 0.5, unit: 'cup', name: 'milk' }],
     ['1 tomato', { qty: 1, unit: undefined, name: 'tomato' }],
+    ['1-1/2 pounds chicken breasts, or thighs', { qty: 1.5, unit: 'lb', name: 'chicken breasts', note: 'or thighs' }],
+    ['1-10.5 ounce can cream of chicken soup', { qty: 1, qtyMax: undefined, unit: 'can', name: 'cream of chicken soup', note: '10.5 oz' }],
+    ['1 can (14-ounce) coconut milk', { qty: 1, unit: 'can', name: 'coconut milk', note: '14-ounce' }],
+    ['Info ½ oz. Smoked Almonds', { qty: 0.5, unit: 'oz', name: 'Smoked Almonds' }],
+    ['1 box mini potato gnocchi, (16-ounce)', { qty: 1, unit: 'box', name: 'mini potato gnocchi', note: '16-ounce' }],
+    ['1⁄2 tsp paprika', { qty: 0.5, unit: 'tsp', name: 'paprika' }],
     ['1 cup cilantro (optional)', { qty: 1, unit: 'cup', name: 'cilantro', note: 'optional' }],
   ]
   for (const [input, want] of cases) {
