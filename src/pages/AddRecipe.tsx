@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { Photo } from '../components/Photo'
-import { fetchRecipeFromUrl, firstUrl, ImportError, keepPhoto } from '../lib/importer'
+import { clipperCode, fetchRecipeFromUrl, firstUrl, ImportError, keepPhoto, recipeFromClip } from '../lib/importer'
 import { parsePlanToEatCsv, type PlanToEatRecipe } from '../lib/plantoeat'
 import { repo } from '../lib/repo'
 import { isDemo } from '../lib/supabase'
@@ -26,7 +26,55 @@ export default function AddRecipe() {
         </Link>
         <PlanToEatImport />
       </div>
+      <Clipper />
     </div>
+  )
+}
+
+/* ---------------- "Save to Basil" browser button ---------------- */
+
+function Clipper() {
+  const ref = useRef<HTMLAnchorElement>(null)
+  const code = clipperCode(location.origin)
+  const [copied, setCopied] = useState(false)
+  // React won't render javascript: links itself, so set it directly
+  useEffect(() => ref.current?.setAttribute('href', code), [code])
+  return (
+    <section className="clipper" id="save-button">
+      <h2>“Save to Basil” button</h2>
+      <p>
+        Some sites don’t let apps read their pages. For those, use this button from the recipe page itself. It works on any site,
+        because it uses the page your own browser already opened.
+      </p>
+      <div className="clip-ways">
+        <div>
+          <h3>On a computer</h3>
+          <p>Drag this green button up to your bookmarks bar. On a recipe page, click it.</p>
+          <a ref={ref} className="btn btn-primary clip-btn" onClick={(e) => e.preventDefault()} draggable>
+            <Icon name="plus" size={16} /> Save to Basil
+          </a>
+        </div>
+        <div>
+          <h3>On iPhone (Safari)</h3>
+          <ol>
+            <li>
+              <button
+                className="inline-link as-button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(code)
+                  setCopied(true)
+                }}
+              >
+                {copied ? 'Copied ✓' : 'Copy the button code'}
+              </button>
+            </li>
+            <li>Bookmark any page (Share › Add Bookmark), name it <b>Save to Basil</b>.</li>
+            <li>Open Bookmarks, tap <b>Edit</b>, tap that bookmark, and replace its address with the copied code.</li>
+            <li>On a recipe page, tap the address bar, type <b>Save</b>, and tap the bookmark.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -61,7 +109,29 @@ function LinkImport({ initialUrl }: { initialUrl?: string }) {
   }
 
   useEffect(() => {
-    if (initialUrl && !started.current && recipes) {
+    if (started.current || !recipes) return
+    const clip = location.hash.includes('clip=') ? recipeFromClip(location.hash) : undefined
+    if (location.hash.includes('clip=')) {
+      started.current = true
+      history.replaceState(null, '', location.pathname)
+      if (!clip) {
+        setErr(new ImportError('The Save to Basil button couldn’t read a recipe from that page.'))
+        return
+      }
+      const dupe = recipes.find((r) => r.externalId === clip.externalId)
+      if (dupe) {
+        nav(`/recipes/${dupe.id}`, { replace: true })
+        return
+      }
+      setBusy(true)
+      keepPhoto(clip.photoUrl)
+        .then((photoUrl) => save({ ...clip, photoUrl }))
+        .then((saved) => nav(`/recipes/${saved.id}?imported=1`, { replace: true }))
+        .catch(() => {
+          setErr(new ImportError('Couldn’t save that recipe. Please try again.'))
+          setBusy(false)
+        })
+    } else if (initialUrl) {
       started.current = true
       go(initialUrl)
     }
@@ -102,7 +172,13 @@ function LinkImport({ initialUrl }: { initialUrl?: string }) {
       {err && (
         <div className="error">
           {err.message}
-          {err.partial && (
+          {err.blocked && (
+            <>
+              {' '}
+              <a href="#save-button" className="inline-link">Use the Save to Basil button instead ↓</a>
+            </>
+          )}
+          {err.partial && !err.blocked && (
             <>
               {' '}
               <Link to="/recipes/new" state={{ prefill: err.partial }} className="inline-link">Fill it in myself →</Link>

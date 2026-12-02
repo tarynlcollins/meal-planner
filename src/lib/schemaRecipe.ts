@@ -3,7 +3,7 @@
  * (it's what Google uses for recipe cards). Pure functions: runs on the server
  * (api/import-url.ts) and in tests, no browser needed.
  */
-import { parseIngredient, parseStepBlock } from './ingredients.js'
+import { parseIngredientBlock, parseStepBlock } from './ingredients.js'
 import type { Course, Ingredient, Nutrition, RecipeDraft, Step } from './types.js'
 import { newId } from './types.js'
 
@@ -66,6 +66,41 @@ export function findRecipeJson(html: string): J | undefined {
   return undefined
 }
 
+/**
+ * Older recipe plugins mark the recipe up with "microdata" attributes
+ * (itemprop="recipeIngredient" etc.) instead of a JSON block. Turn that into
+ * the same shape as the JSON version.
+ */
+export function findRecipeMicrodata(html: string): J | undefined {
+  const start = html.search(/itemtype=["']https?:\/\/schema\.org\/Recipe["']/i)
+  if (start < 0) return undefined
+  const part = html.slice(start, start + 300_000)
+  const out: Record<string, J> = { '@type': 'Recipe' }
+  const many = new Set(['recipeIngredient', 'ingredients', 'recipeInstructions', 'recipeCategory', 'keywords'])
+  const re = /<(\w+)\b([^>]*\bitemprop=["']([^"']+)["'][^>]*)>/gi
+  for (const m of part.matchAll(re)) {
+    const [, tag, attrs, prop] = m
+    if (/\bitemscope\b/i.test(attrs)) continue // nested things like nutrition/author blocks
+    const attr = (n: string) => attrs.match(new RegExp(`\\b${n}=["']([^"']*)["']`, 'i'))?.[1]
+    let value = attr('content') ?? attr('datetime') ?? (tag.toLowerCase() === 'img' ? attr('src') ?? attr('data-src') : undefined)
+    if (value === undefined) {
+      const from = m.index! + m[0].length
+      const end = part.indexOf(`</${tag}`, from)
+      if (end < 0) continue
+      value = part.slice(from, end).replace(/<\/(li|p)>|<br\s*\/?>/gi, '\n')
+    }
+    const key = prop === 'ingredients' ? 'recipeIngredient' : prop
+    if (many.has(prop)) (out[key] ??= []).push(value)
+    else out[key] ??= value
+  }
+  return out.name || out.recipeIngredient ? out : undefined
+}
+
+/** Any recipe data on the page, in either format. */
+export function findRecipeData(html: string): J | undefined {
+  return findRecipeJson(html) ?? findRecipeMicrodata(html)
+}
+
 function imageUrl(img: J): string | undefined {
   if (!img) return undefined
   if (typeof img === 'string') return img
@@ -110,11 +145,12 @@ const COURSES: [RegExp, Course][] = [
   [/drink|beverage|cocktail|smoothie/i, 'drink'],
 ]
 
-const list = (v: J): string[] =>
-  (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map((x) => cleanText(String(x))).filter(Boolean)
+const list = (v: J, splitCommas = true): string[] =>
+  (Array.isArray(v) ? v : typeof v === 'string' ? (splitCommas ? v.split(',') : [v]) : []).map((x) => cleanText(String(x))).filter(Boolean)
 
 export function recipeFromSchema(r: J, pageUrl: string): RecipeDraft {
-  const ingredients: Ingredient[] = list(r.recipeIngredient ?? r.ingredients).map((l) => parseIngredient(l))
+  // lines like "For the sauce:" become section headings
+  const ingredients: Ingredient[] = parseIngredientBlock(list(r.recipeIngredient ?? r.ingredients, false).join('\n'))
   const category = list(r.recipeCategory).join(' ')
   const course = COURSES.find(([re]) => re.test(category))?.[1]
   const prep = isoMinutes(r.prepTime)

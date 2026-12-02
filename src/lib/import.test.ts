@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parsePlanToEatCsv } from './plantoeat'
-import { findRecipeJson, isoMinutes, recipeFromSchema, basicsFromHtml } from './schemaRecipe'
+import { findRecipeJson, findRecipeData, isoMinutes, recipeFromSchema, basicsFromHtml } from './schemaRecipe'
+import { recipeFromClip } from './importer'
 
 const CSV = `﻿Title,Course,Cuisine,Main Ingredient,Description,Source,Url,Url Host,Prep Time,Cook Time,Total Time,Servings,Yield,Ingredients,Directions,Tags,Rating,Public Url,Photo Url,Private,Calories,Protein,Created At,Updated At
 Test Tacos,Main Course,,Chicken,Tasty.,https://example.com/tacos,https://example.com/tacos,example.com,15.0,240.0,255.0,4,4,"2 lb chicken breasts
@@ -62,5 +63,29 @@ describe('link import', () => {
   it('falls back to page basics', () => {
     expect(findRecipeJson('<html></html>')).toBeUndefined()
     expect(basicsFromHtml(PAGE, 'https://site.com/soup')).toMatchObject({ title: 'Best Soup | Site', photoUrl: 'https://site.com/og.jpg' })
+  })
+})
+
+const MICRO = `<div itemscope itemtype="http://schema.org/Recipe"><div itemprop="name" class="x">Crunchy Chicken</div>
+<img itemprop="image" src="https://site.com/c.jpg"><span itemprop="recipeYield">4</span>
+<meta itemprop="prepTime" content="PT15M">
+<ul><li class="ingredient" itemprop="ingredients">8 chicken drumsticks</li><li itemprop="ingredients">1 cup flour<br></li>
+<li itemprop="ingredients">For the sauce:</li><li itemprop="ingredients">&frac14; cup honey</li></ul>
+<div itemprop="nutrition" itemscope itemtype="http://schema.org/NutritionInformation"><span itemprop="calories">300</span></div>
+<ol><li itemprop="recipeInstructions">Heat oven to 425F.</li><li itemprop="recipeInstructions">Bake <b>50</b> minutes.</li></ol></div>`
+
+describe('older microdata recipes', () => {
+  it('reads them', () => {
+    const r = recipeFromSchema(findRecipeData(MICRO), 'https://site.com/chicken/')
+    expect(r).toMatchObject({ title: 'Crunchy Chicken', servings: 4, prepMinutes: 15, photoUrl: 'https://site.com/c.jpg' })
+    expect(r.ingredients.map((i) => [i.section, i.qty, i.name])).toEqual([
+      [undefined, 8, 'chicken drumsticks'], [undefined, 1, 'flour'], ['For the sauce', 0.25, 'honey'],
+    ])
+    expect(r.steps.map((s) => s.text)).toEqual(['Heat oven to 425F.', 'Bake 50 minutes.'])
+  })
+  it('reads what the Save to Basil button sends', () => {
+    const h = PAGE.match(/<script[\s\S]*<\/script>/)![0]
+    const hash = '#clip=' + encodeURIComponent(JSON.stringify({ u: 'https://site.com/soup', h }))
+    expect(recipeFromClip(hash)?.title).toBe('Best & Easiest Soup')
   })
 })
