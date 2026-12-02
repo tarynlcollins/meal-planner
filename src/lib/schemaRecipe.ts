@@ -28,9 +28,9 @@ export function cleanText(s: unknown): string {
 /** "PT1H30M" -> 90 */
 export function isoMinutes(s: unknown): number | undefined {
   if (typeof s !== 'string') return undefined
-  const m = s.match(/P(?:(\d+)D)?T?(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?/i)
+  const m = s.match(/P(?:(\d+)D)?T?(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?/i)
   if (!m) return undefined
-  const total = (+(m[1] ?? 0)) * 1440 + (+(m[2] ?? 0)) * 60 + Math.round(+(m[3] ?? 0))
+  const total = Math.round((+(m[1] ?? 0)) * 1440 + (+(m[2] ?? 0)) * 60 + (+(m[3] ?? 0)) + (+(m[4] ?? 0)) / 60)
   return total > 0 ? total : undefined
 }
 

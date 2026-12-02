@@ -57,6 +57,8 @@ describe('link import', () => {
   it('handles plain-string instructions and durations', () => {
     expect(isoMinutes('PT1H30M')).toBe(90)
     expect(isoMinutes('P0DT0H45M')).toBe(45)
+    expect(isoMinutes('PT900S')).toBe(15)
+    expect(isoMinutes('PT2100S')).toBe(35)
     const r = recipeFromSchema({ '@type': 'Recipe', name: 'X', recipeInstructions: '<p>One.</p><p>Two.</p>' }, 'https://a.com/x')
     expect(r.steps.map((s) => s.text)).toEqual(['One.', 'Two.'])
   })
