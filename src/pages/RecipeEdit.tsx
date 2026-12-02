@@ -65,7 +65,18 @@ export default function RecipeEdit() {
   useEffect(() => {
     if (existing) setF(toForm(existing))
     else if (isNew && prefill)
-      setF({ ...EMPTY, title: prefill.title ?? '', description: prefill.description ?? '', photoUrl: prefill.photoUrl ?? '', sourceUrl: prefill.sourceUrl ?? '' })
+      setF({
+        ...EMPTY,
+        title: prefill.title ?? '',
+        description: prefill.description ?? '',
+        photoUrl: prefill.photoUrl ?? '',
+        sourceUrl: prefill.sourceUrl ?? '',
+        servings: prefill.servings ? String(prefill.servings) : EMPTY.servings,
+        prepMinutes: prefill.prepMinutes ? String(prefill.prepMinutes) : '',
+        cookMinutes: prefill.cookMinutes ? String(prefill.cookMinutes) : '',
+        ingredients: prefill.ingredients ? ingredientsToText(prefill.ingredients) : '',
+        steps: prefill.steps ? stepsToText(prefill.steps) : '',
+      })
   }, [existing])
 
   const set = <K extends keyof Form>(k: K) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }))

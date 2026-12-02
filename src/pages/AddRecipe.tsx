@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon'
 import { Photo } from '../components/Photo'
 import { clipperCode, fetchRecipeFromUrl, firstUrl, ImportError, keepPhoto, recipeFromClip } from '../lib/importer'
 import { parsePlanToEatCsv, type PlanToEatRecipe } from '../lib/plantoeat'
+import { recipeFromText } from '../lib/pasteText'
 import { repo } from '../lib/repo'
 import { isDemo } from '../lib/supabase'
 import { useRecipeActions, useRecipes } from '../lib/useRecipes'
@@ -11,6 +12,7 @@ import { useRecipeActions, useRecipes } from '../lib/useRecipes'
 export default function AddRecipe() {
   const [params] = useSearchParams()
   const shared = firstUrl([params.get('url'), params.get('text'), params.get('title')].filter(Boolean).join(' '))
+  const [failedUrl, setFailedUrl] = useState<string>()
 
   return (
     <div className="page add">
@@ -18,7 +20,8 @@ export default function AddRecipe() {
         <button className="round-btn" onClick={() => history.back()} aria-label="Back"><Icon name="back" /></button>
         <h1>Add a recipe</h1>
       </header>
-      <LinkImport initialUrl={shared} />
+      <LinkImport initialUrl={shared} onFail={(u) => setFailedUrl(u)} />
+      <PasteText linkFromFailure={failedUrl} />
       <div className="add-grid">
         <Link to="/recipes/new" className="add-option">
           <span className="add-icon"><Icon name="edit" size={22} /></span>
@@ -31,6 +34,72 @@ export default function AddRecipe() {
   )
 }
 
+/* ---------------- paste the recipe text ---------------- */
+
+function PasteText({ linkFromFailure }: { linkFromFailure?: string }) {
+  const [text, setText] = useState('')
+  const [link, setLink] = useState('')
+  const [err, setErr] = useState('')
+  const nav = useNavigate()
+  const ref = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (linkFromFailure) {
+      setLink(linkFromFailure)
+    }
+  }, [linkFromFailure])
+
+  function read() {
+    const r = recipeFromText(text, link.trim() || undefined)
+    if (!r.ingredients?.length && !r.steps?.length) {
+      setErr('Couldn’t spot ingredients or steps in that text. Try copying from the recipe’s name down to the end of the steps.')
+      return
+    }
+    nav('/recipes/new', { state: { prefill: r } })
+  }
+
+  return (
+    <section className="paste-card" id="paste-text" ref={ref}>
+      <div className="paste-head">
+        <span className="add-icon"><Icon name="book" size={22} /></span>
+        <div>
+          <h2>Paste the recipe text</h2>
+          <p>For sites that won’t share their link. On the recipe page, select from the recipe name down to the last step, copy, and paste here.</p>
+        </div>
+      </div>
+      <textarea
+        rows={6}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          setErr('')
+        }}
+        placeholder={'Creamy Tuscan Chicken\nServes 4\nIngredients\n2 chicken breasts\n…\nInstructions\n1. Season the chicken…'}
+        aria-label="Recipe text"
+      />
+      <div className="paste-row">
+        <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Recipe link (optional)" inputMode="url" aria-label="Recipe link" />
+        <button
+          type="button"
+          className="btn"
+          onClick={async () => {
+            try {
+              const t = await navigator.clipboard.readText()
+              if (t) setText(t)
+            } catch {
+              /* she can long-press and paste instead */
+            }
+          }}
+        >
+          Paste
+        </button>
+        <button type="button" className="btn btn-primary" disabled={!text.trim()} onClick={read}>Read recipe</button>
+      </div>
+      {err && <p className="error">{err}</p>}
+    </section>
+  )
+}
+
 /* ---------------- "Save to Basil" browser button ---------------- */
 
 function Clipper() {
@@ -40,8 +109,10 @@ function Clipper() {
   // React won't render javascript: links itself, so set it directly
   useEffect(() => ref.current?.setAttribute('href', code), [code])
   return (
-    <section className="clipper" id="save-button">
-      <h2>“Save to Basil” button</h2>
+    <details className="clipper" id="save-button">
+      <summary>
+        <h2>Optional: a “Save to Basil” browser button</h2>
+      </summary>
       <p>
         Some sites don’t let apps read their pages. For those, use this button from the recipe page itself. It works on any site,
         because it uses the page your own browser already opened.
@@ -74,13 +145,13 @@ function Clipper() {
           </ol>
         </div>
       </div>
-    </section>
+    </details>
   )
 }
 
 /* ---------------- paste a link ---------------- */
 
-function LinkImport({ initialUrl }: { initialUrl?: string }) {
+function LinkImport({ initialUrl, onFail }: { initialUrl?: string; onFail: (url: string) => void }) {
   const [url, setUrl] = useState(initialUrl ?? '')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<ImportError | null>(null)
@@ -105,6 +176,7 @@ function LinkImport({ initialUrl }: { initialUrl?: string }) {
     } catch (e) {
       setErr(e instanceof ImportError ? e : new ImportError('Something went wrong. Please try again.'))
       setBusy(false)
+      onFail(link)
     }
   }
 
@@ -173,7 +245,7 @@ function LinkImport({ initialUrl }: { initialUrl?: string }) {
         <div className="error">
           {err.message}
           <div className="err-actions">
-            <a href="#save-button" className="inline-link">Try the Save to Basil button ↓</a>
+            <a href="#paste-text" className="inline-link">Paste the recipe text instead ↓</a>
             {err.partial && <Link to="/recipes/new" state={{ prefill: err.partial }} className="inline-link">Fill it in myself</Link>}
           </div>
         </div>
