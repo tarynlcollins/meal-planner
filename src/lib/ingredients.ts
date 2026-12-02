@@ -1,5 +1,5 @@
-import type { Ingredient, Step } from './types'
-import { newId } from './types'
+import type { Ingredient, Step } from './types.js'
+import { newId } from './types.js'
 
 const UNICODE_FRACTIONS: Record<string, number> = {
   '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅕': 1 / 5, '⅖': 2 / 5,

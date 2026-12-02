@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { repo } from './repo'
+import { copyOutsidePhotos } from './importer'
 import type { Recipe, RecipeDraft } from './types'
 
 // A tiny shared store so every screen sees the same recipe list.
@@ -16,6 +17,13 @@ function load(force = false) {
     .then((list) => {
       cache = list
       lastError = null
+      copyOutsidePhotos(list, async (id, photoUrl) => {
+        const r = cache?.find((x) => x.id === id)
+        if (!r) return
+        const saved = await repo.save({ ...r, photoUrl })
+        cache = cache?.map((x) => (x.id === id ? { ...saved, updatedAt: r.updatedAt } : x)) ?? null
+        emit()
+      })
     })
     .catch((e) => {
       lastError = e?.message ?? String(e)

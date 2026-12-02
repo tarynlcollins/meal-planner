@@ -1,4 +1,4 @@
-import { BROWSER_HEADERS, checkUrl, json, requireUser } from './_lib'
+import { BROWSER_HEADERS, checkUrl, json, requireUser } from './_lib.js'
 
 /** GET /api/fetch-image?url=… -> the image bytes, so the app can keep its own copy of a photo. */
 export async function GET(req: Request) {

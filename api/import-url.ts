@@ -1,5 +1,5 @@
-import { basicsFromHtml, findRecipeJson, recipeFromSchema } from '../src/lib/schemaRecipe'
-import { BROWSER_HEADERS, checkUrl, json, requireUser } from './_lib'
+import { basicsFromHtml, findRecipeJson, recipeFromSchema } from '../src/lib/schemaRecipe.js'
+import { BROWSER_HEADERS, checkUrl, json, requireUser } from './_lib.js'
 
 /** GET /api/import-url?url=https://… -> { recipe } or { partial, error } */
 export async function GET(req: Request) {

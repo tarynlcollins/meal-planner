@@ -3,9 +3,9 @@
  * (it's what Google uses for recipe cards). Pure functions: runs on the server
  * (api/import-url.ts) and in tests, no browser needed.
  */
-import { parseIngredient, parseStepBlock } from './ingredients'
-import type { Course, Ingredient, Nutrition, RecipeDraft, Step } from './types'
-import { newId } from './types'
+import { parseIngredient, parseStepBlock } from './ingredients.js'
+import type { Course, Ingredient, Nutrition, RecipeDraft, Step } from './types.js'
+import { newId } from './types.js'
 
 type J = any
 
