@@ -1,0 +1,166 @@
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Icon } from '../components/Icon'
+import { Photo } from '../components/Photo'
+import { displayIngredient } from '../lib/ingredients'
+import { useRecipe, useRecipeActions } from '../lib/useRecipes'
+import { COURSES, formatMinutes, totalTime, type Ingredient, type Step } from '../lib/types'
+
+export default function RecipeView() {
+  const { id } = useParams()
+  const recipe = useRecipe(id)
+  const { patch } = useRecipeActions()
+  const nav = useNavigate()
+  const [servings, setServings] = useState<number | null>(null)
+  const [tab, setTab] = useState<'ingredients' | 'steps'>('ingredients')
+
+  if (recipe === undefined) return <div className="page"><div className="hero skeleton" /></div>
+  if (recipe === null)
+    return (
+      <div className="page empty">
+        <h2>Recipe not found</h2>
+        <Link className="btn" to="/">Back to recipes</Link>
+      </div>
+    )
+
+  const base = recipe.servings || 0
+  const current = servings ?? base
+  const factor = base && current ? current / base : 1
+  const t = totalTime(recipe)
+  const course = COURSES.find((c) => c.id === recipe.course)?.label
+
+  return (
+    <div className="page recipe">
+      <div className="hero">
+        <Photo src={recipe.photoUrl} title={recipe.title} />
+        <div className="hero-bar">
+          <button className="round-btn" onClick={() => (history.length > 1 ? nav(-1) : nav('/'))} aria-label="Back">
+            <Icon name="back" />
+          </button>
+          <div className="hero-actions">
+            <button
+              className={`round-btn ${recipe.favorite ? 'heart-on' : ''}`}
+              onClick={() => patch(recipe, { favorite: !recipe.favorite })}
+              aria-label="Favorite"
+            >
+              <Icon name="heart" fill={recipe.favorite} />
+            </button>
+            <Link className="round-btn" to={`/recipes/${recipe.id}/edit`} aria-label="Edit recipe">
+              <Icon name="edit" />
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="sheet">
+        <div className="title-row">
+          {course && <span className="pill pill-green">{course}</span>}
+          {recipe.tags.map((t) => <span key={t} className="pill">{t}</span>)}
+        </div>
+        <h1>{recipe.title}</h1>
+        {recipe.description && <p className="lede">{recipe.description}</p>}
+
+        <div className="stats">
+          {t ? <Stat icon="clock" value={formatMinutes(t)} label={recipe.prepMinutes ? `${recipe.prepMinutes} min prep` : 'Total'} /> : null}
+          {base ? (
+            <div className="stat servings">
+              <div className="stepper">
+                <button onClick={() => setServings(Math.max(1, current - 1))} aria-label="Fewer servings"><Icon name="minus" size={16} /></button>
+                <strong>{current}</strong>
+                <button onClick={() => setServings(current + 1)} aria-label="More servings"><Icon name="plus" size={16} /></button>
+              </div>
+              <span>servings</span>
+            </div>
+          ) : null}
+          <div className="stat">
+            <Stars value={recipe.rating} onChange={(n) => patch(recipe, { rating: n === recipe.rating ? 0 : n })} />
+            <span>{recipe.timesCooked ? `cooked ${recipe.timesCooked}×` : 'not cooked yet'}</span>
+          </div>
+        </div>
+
+        <div className="seg show-mobile-flex">
+          <button className={tab === 'ingredients' ? 'on' : ''} onClick={() => setTab('ingredients')}>Ingredients</button>
+          <button className={tab === 'steps' ? 'on' : ''} onClick={() => setTab('steps')}>Steps</button>
+        </div>
+
+        <div className="cols">
+          <section className={`col-ing ${tab === 'ingredients' ? 'tab-on' : ''}`}>
+            <h2>Ingredients <small>{recipe.ingredients.length} items</small></h2>
+            <Grouped items={recipe.ingredients} render={(i: Ingredient) => {
+              const d = displayIngredient(i, factor)
+              return (
+                <li key={i.id} className="ing">
+                  <span className="amt">{d.amount}</span>
+                  <span>{d.text}</span>
+                </li>
+              )
+            }} />
+          </section>
+          <section className={`col-steps ${tab === 'steps' ? 'tab-on' : ''}`}>
+            <h2>Steps</h2>
+            <Grouped items={recipe.steps} ordered render={(s: Step, n: number) => (
+              <li key={s.id} className="step">
+                <span className="num">{n + 1}</span>
+                <p>{s.text}</p>
+              </li>
+            )} />
+          </section>
+        </div>
+
+        {recipe.notes && (
+          <section className="notes">
+            <h2>My notes</h2>
+            <p>{recipe.notes}</p>
+          </section>
+        )}
+        {recipe.sourceUrl && (
+          <a className="source" href={recipe.sourceUrl} target="_blank" rel="noreferrer">
+            <Icon name="external" size={16} /> {recipe.sourceName || new URL(recipe.sourceUrl).hostname.replace(/^www\./, '')}
+          </a>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Grouped<T extends { section?: string; id: string }>({ items, render, ordered }: { items: T[]; render: (x: T, n: number) => React.ReactNode; ordered?: boolean }) {
+  const groups: { section?: string; items: T[] }[] = []
+  for (const it of items) {
+    const g = groups[groups.length - 1]
+    if (g && g.section === it.section) g.items.push(it)
+    else groups.push({ section: it.section, items: [it] })
+  }
+  let n = 0
+  const List = ordered ? 'ol' : 'ul'
+  return (
+    <>
+      {groups.map((g, gi) => (
+        <div key={gi} className="group">
+          {g.section && <h3>{g.section}</h3>}
+          <List>{g.items.map((x) => render(x, n++))}</List>
+        </div>
+      ))}
+    </>
+  )
+}
+
+function Stat({ icon, value, label }: { icon: string; value: string; label: string }) {
+  return (
+    <div className="stat">
+      <strong><Icon name={icon} size={16} /> {value}</strong>
+      <span>{label}</span>
+    </div>
+  )
+}
+
+export function Stars({ value, onChange }: { value: number; onChange?: (n: number) => void }) {
+  return (
+    <div className="stars" role="radiogroup" aria-label="Rating">
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button key={n} role="radio" aria-checked={value === n} className={n <= value ? 'on' : ''} onClick={() => onChange?.(n)} aria-label={`${n} stars`}>
+          <Icon name="star" size={18} fill={n <= value} />
+        </button>
+      ))}
+    </div>
+  )
+}

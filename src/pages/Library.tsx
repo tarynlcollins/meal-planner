@@ -1,0 +1,102 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Icon } from '../components/Icon'
+import { RecipeCard } from '../components/RecipeCard'
+import { useRecipeActions, useRecipes } from '../lib/useRecipes'
+import { COURSES, type Course } from '../lib/types'
+
+type Filter = 'all' | 'favorites' | Course
+
+function greeting() {
+  const h = new Date().getHours()
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+export default function Library() {
+  const { recipes, error } = useRecipes()
+  const { patch } = useRecipeActions()
+  const [q, setQ] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+
+  const shownCourses = useMemo(() => COURSES.filter((c) => recipes?.some((r) => r.course === c.id)), [recipes])
+
+  const list = useMemo(() => {
+    if (!recipes) return []
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+    return recipes.filter((r) => {
+      if (filter === 'favorites' && !r.favorite) return false
+      if (filter !== 'all' && filter !== 'favorites' && r.course !== filter) return false
+      if (!words.length) return true
+      const hay = [r.title, r.cuisine, ...r.tags, ...r.ingredients.map((i) => i.name)].join(' ').toLowerCase()
+      return words.every((w) => hay.includes(w))
+    })
+  }, [recipes, q, filter])
+
+  return (
+    <div className="page library">
+      <header className="lib-head">
+        <div>
+          <p className="eyebrow">{greeting()}{import.meta.env.VITE_OWNER_NAME ? `, ${import.meta.env.VITE_OWNER_NAME}` : ""}</p>
+          <h1>What are we cooking?</h1>
+        </div>
+        <Link to="/recipes/new" className="btn btn-primary hide-mobile">
+          <Icon name="plus" size={18} /> Add recipe
+        </Link>
+      </header>
+
+      <div className="search">
+        <Icon name="search" size={18} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search recipes or ingredients" aria-label="Search recipes" />
+        {q && (
+          <button className="icon-btn" onClick={() => setQ('')} aria-label="Clear search">
+            <Icon name="x" size={16} />
+          </button>
+        )}
+      </div>
+
+      <div className="chips" role="tablist">
+        <Chip on={filter === 'all'} onClick={() => setFilter('all')}>All</Chip>
+        <Chip on={filter === 'favorites'} onClick={() => setFilter('favorites')}>
+          <Icon name="heart" size={14} fill={filter === 'favorites'} /> Favorites
+        </Chip>
+        {shownCourses.map((c) => (
+          <Chip key={c.id} on={filter === c.id} onClick={() => setFilter(c.id)}>{c.label}</Chip>
+        ))}
+      </div>
+
+      {error && <p className="error">Couldn't load recipes: {error}</p>}
+
+      {recipes === null && !error ? (
+        <div className="grid">{Array.from({ length: 6 }, (_, i) => <div key={i} className="card skeleton" />)}</div>
+      ) : list.length ? (
+        <>
+          <p className="count">{list.length} {list.length === 1 ? 'recipe' : 'recipes'}</p>
+          <div className="grid">
+            {list.map((r) => (
+              <RecipeCard key={r.id} recipe={r} onToggleFavorite={(x) => patch(x, { favorite: !x.favorite })} />
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="empty">
+          <div className="empty-emoji">🥕</div>
+          <h2>{recipes?.length ? 'Nothing matches that' : 'Your recipe box is empty'}</h2>
+          <p>{recipes?.length ? 'Try another word or filter.' : 'Add your first recipe to get started.'}</p>
+          {!recipes?.length && <Link to="/recipes/new" className="btn btn-primary">Add a recipe</Link>}
+        </div>
+      )}
+
+      <Link to="/recipes/new" className="fab show-mobile" aria-label="Add recipe">
+        <Icon name="plus" size={26} />
+      </Link>
+    </div>
+  )
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button role="tab" aria-selected={on} className={`chip ${on ? 'on' : ''}`} onClick={onClick}>
+      {children}
+    </button>
+  )
+}
