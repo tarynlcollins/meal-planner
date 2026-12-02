@@ -41,3 +41,7 @@ create policy "upload own photos" on storage.objects for insert to authenticated
 drop policy if exists "delete own photos" on storage.objects;
 create policy "delete own photos" on storage.objects for delete to authenticated
   using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Newer Supabase projects don't give the app's logged-in role access to new tables automatically.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.recipes to authenticated;
