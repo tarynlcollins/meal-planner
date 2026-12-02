@@ -172,18 +172,10 @@ function LinkImport({ initialUrl }: { initialUrl?: string }) {
       {err && (
         <div className="error">
           {err.message}
-          {err.blocked && (
-            <>
-              {' '}
-              <a href="#save-button" className="inline-link">Use the Save to Basil button instead ↓</a>
-            </>
-          )}
-          {err.partial && !err.blocked && (
-            <>
-              {' '}
-              <Link to="/recipes/new" state={{ prefill: err.partial }} className="inline-link">Fill it in myself →</Link>
-            </>
-          )}
+          <div className="err-actions">
+            <a href="#save-button" className="inline-link">Try the Save to Basil button ↓</a>
+            {err.partial && <Link to="/recipes/new" state={{ prefill: err.partial }} className="inline-link">Fill it in myself</Link>}
+          </div>
         </div>
       )}
       {isDemo && <p className="muted">Link import needs the online version of the app.</p>}

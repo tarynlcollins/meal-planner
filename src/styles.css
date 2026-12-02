@@ -317,3 +317,4 @@ main { min-width: 0; }
 .clip-btn { cursor: grab; margin-top: 4px; }
 .as-button { color: var(--green-dark); padding: 0; }
 @media (max-width: 820px) { .clip-ways { grid-template-columns: minmax(0, 1fr); } .clip-ways > div:first-child { display: none; } }
+.err-actions { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; }
