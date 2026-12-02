@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest'
+import { buildList, normalizeName, aisleFor } from './shopping'
+import { planDays, proteinOf } from './autoplan'
+import { parseIngredientBlock } from './ingredients'
+import type { Recipe } from './types'
+
+const R = (title: string, ing: string, extra: Partial<Recipe> = {}): Recipe => ({
+  id: title, title, tags: [], rating: 0, favorite: false, timesCooked: 0, source: 'manual', steps: [],
+  ingredients: parseIngredientBlock(ing), createdAt: '', updatedAt: '', course: 'dinner', servings: 4, ...extra,
+})
+
+describe('shopping list', () => {
+  it('normalizes names', () => {
+    expect(normalizeName('Boneless Skinless Chicken Breasts')).toBe('chicken breast')
+    expect(normalizeName('tomatoes')).toBe('tomato')
+    expect(normalizeName('garlic')).toBe('garlic')
+  })
+  it('adds amounts across recipes and units', () => {
+    const items = buildList([
+      { recipe: R('A', '1 lb chicken breasts\n2 tbsp olive oil\n1 cup heavy cream\nsalt') },
+      { recipe: R('B', '8 oz boneless skinless chicken breasts\n1 tbsp olive oil\n3 cloves garlic\n2 cloves garlic, minced') },
+    ])
+    const by = Object.fromEntries(items.map((i) => [i.key, i]))
+    expect(by['chicken breast'].amounts).toBe('1½ lb')
+    expect(by['olive oil'].amounts).toBe('3 tbsp')
+    expect(by['olive oil'].staple).toBe(true)
+    expect(by['garlic'].amounts).toBe('5 cloves')
+    expect(by['heavy cream'].aisle).toBe('Dairy & Eggs')
+    expect(by['salt'].amounts).toBe('')
+    expect(by['chicken breast'].recipes).toEqual(['A', 'B'])
+  })
+  it('scales by servings', () => {
+    const items = buildList([{ recipe: R('A', '1 cup rice'), servings: 8 }])
+    expect(items[0].amounts).toBe('2 cups')
+  })
+  it('guesses aisles', () => {
+    expect(aisleFor('yellow onion')).toBe('Produce')
+    expect(aisleFor('diced tomato')).toBe('Canned & Jarred')
+    expect(aisleFor('frozen peas')).toBe('Frozen')
+    expect(aisleFor('spaghetti')).toBe('Pasta, Rice & Grains')
+  })
+})
+
+describe('auto plan', () => {
+  const recipes = [
+    R('Chicken Tacos', '1 lb chicken'), R('Chicken Pasta', '1 lb chicken'), R('Beef Stew', '2 lb beef', { cookMinutes: 180 }),
+    R('Salmon Bowl', '1 lb salmon'), R('Pork Chops', '4 pork chops'), R('Veggie Curry', '1 can chickpeas'),
+    R('Turkey Meatloaf', '1 lb ground turkey'), R('Pancakes', '2 cups flour', { course: 'breakfast' }),
+  ]
+  it('fills a week with variety and no repeats', () => {
+    let seed = 1
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13']
+    const out = planDays(recipes, days, [], new Set(), rand)
+    expect(out).toHaveLength(7)
+    expect(new Set(out.map((o) => o.recipe.id)).size).toBe(7)
+    expect(out.some((o) => o.recipe.title === 'Pancakes')).toBe(false)
+    expect(proteinOf(recipes[2])).toBe('beef')
+  })
+  it('avoids recent meals', () => {
+    const out = planDays(recipes, ['2026-12-12'], [], new Set(recipes.filter((r) => r.title !== 'Salmon Bowl').map((r) => r.id)))
+    expect(out[0].recipe.title).toBe('Salmon Bowl')
+  })
+})

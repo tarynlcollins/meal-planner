@@ -1,4 +1,4 @@
-import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { Icon } from './components/Icon'
 import { useSession } from './lib/auth'
 import { isDemo, supabase } from './lib/supabase'
@@ -8,6 +8,8 @@ import RecipeEdit from './pages/RecipeEdit'
 import ComingSoon from './pages/ComingSoon'
 import Login from './pages/Login'
 import AddRecipe from './pages/AddRecipe'
+import Plan from './pages/Plan'
+import Shop from './pages/Shop'
 
 const NAV = [
   { to: '/', icon: 'book', label: 'Recipes', end: true },
@@ -28,7 +30,7 @@ export default function App() {
   return (
     <div className={`shell ${immersive ? 'immersive' : ''}`}>
       <aside className="sidebar">
-        <div className="brand"><img src="/icon.svg" alt="" width={36} height={36} /> Basil</div>
+        <Link to="/" className="brand" aria-label="Basil home"><img src="/icon.svg" alt="" width={36} height={36} /> Basil</Link>
         <nav>
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} className="side-link">
@@ -52,8 +54,8 @@ export default function App() {
           <Route path="/recipes/new" element={<RecipeEdit />} />
           <Route path="/recipes/:id" element={<RecipeView />} />
           <Route path="/recipes/:id/edit" element={<RecipeEdit />} />
-          <Route path="/plan" element={<ComingSoon emoji="🗓️" title="Meal planner" text="Drag recipes onto a calendar, and let Basil plan your week around variety and the weather." />} />
-          <Route path="/shop" element={<ComingSoon emoji="🛒" title="Shopping lists" text="One tidy list per store, Albertsons and Costco, with amounts combined and sorted by aisle." />} />
+          <Route path="/plan" element={<Plan />} />
+          <Route path="/shop" element={<Shop />} />
           <Route path="/discover" element={<ComingSoon emoji="✨" title="Discover" text="New recipe ideas picked from what you love to cook." />} />
           <Route path="*" element={<Library />} />
         </Routes>

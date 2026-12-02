@@ -37,6 +37,7 @@ const UNIT_ALIASES: Record<string, string[]> = {
   stick: ['stick', 'sticks'],
   sprig: ['sprig', 'sprigs'],
   piece: ['piece', 'pieces'],
+  unit: ['unit', 'units'],
   large: ['large'],
   medium: ['medium'],
   small: ['small'],
