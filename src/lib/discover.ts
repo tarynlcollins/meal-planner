@@ -36,19 +36,19 @@ export function activeFeeds(s: Sources, recipes: Recipe[]): string[] {
 }
 
 const CACHE = 'basil.discover'
-export async function loadIdeas(feeds: string[], fresh = false): Promise<{ ideas: Idea[]; failed: string[] }> {
-  const key = feeds.join(',')
+export async function loadIdeas(feeds: string[], fresh = false, q = ''): Promise<{ ideas: Idea[]; failed: string[] }> {
+  const key = feeds.join(',') + (q ? `|${q}` : '')
   if (!fresh) {
     try {
       const c = JSON.parse(sessionStorage.getItem(CACHE) ?? 'null')
       if (c && c.key === key && Date.now() - c.at < 30 * 60_000) return c.data
     } catch {}
   }
-  const res = await fetch(`/api/discover?feeds=${encodeURIComponent(key)}`, { headers: await authHeaders() })
+  const res = await fetch(`/api/discover?feeds=${encodeURIComponent(feeds.join(','))}${q ? `&q=${encodeURIComponent(q)}` : ''}`, { headers: await authHeaders() })
   const body = await res.json().catch(() => ({}))
   if (!res.ok || !Array.isArray(body.ideas)) throw new Error(body.error ?? `Couldn’t load ideas (error ${res.status}).`)
   const data = { ideas: body.ideas as Idea[], failed: (body.failed ?? []) as string[] }
-  try { sessionStorage.setItem(CACHE, JSON.stringify({ key, at: Date.now(), data })) } catch {}
+  if (!q) try { sessionStorage.setItem(CACHE, JSON.stringify({ key, at: Date.now(), data })) } catch {}
   return data
 }
 

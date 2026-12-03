@@ -7,7 +7,9 @@ export const config = { maxDuration: 30 }
 export async function GET(req: Request) {
   const denied = await requireUser(req)
   if (denied) return denied
-  const asked = new URL(req.url).searchParams.get('feeds')
+  const params = new URL(req.url).searchParams
+  const asked = params.get('feeds')
+  const q = params.get('q')?.trim().slice(0, 80)
   const feeds = [...new Set((asked ? asked.split(',') : DEFAULT_FEEDS).map((s) => s.trim()).filter(Boolean))].slice(0, 30)
 
   const failed: string[] = []
@@ -33,9 +35,29 @@ export async function GET(req: Request) {
     } catch {}
     return []
   }
+  // search a blog's whole archive: WordPress search feeds, and Substack's archive search
+  const search = async (f: string): Promise<Idea[]> => {
+    const u = new URL(f)
+    try {
+      if (/\.substack\.com$/i.test(u.hostname)) {
+        const r = await fetch(`${u.origin}/api/v1/archive?sort=new&limit=20&search=${encodeURIComponent(q!)}`, { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(7000) })
+        if (!r.ok) return []
+        const posts = (await r.json()) as any[]
+        return posts.filter((p) => p?.canonical_url && p?.title).map((p) => ({
+          url: p.canonical_url, title: p.title, image: p.cover_image ?? undefined, site: u.hostname.replace(/^www\./, ''),
+          published: p.post_date, summary: p.subtitle ?? p.description ?? undefined,
+        }))
+      }
+      const xml = await get(`${u.origin}/?s=${encodeURIComponent(q!)}&feed=rss2`, 7000)
+      return xml ? parseFeed(xml, f) : []
+    } catch {
+      return []
+    }
+  }
   const results = await Promise.all(
     feeds.map(async (f): Promise<Idea[]> => {
       if (checkUrl(f) instanceof Response) return (failed.push(f), [])
+      if (q) return search(f)
       const ideas = await read(f)
       if (!ideas.length) failed.push(f)
       return ideas

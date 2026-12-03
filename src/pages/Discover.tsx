@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { activeFeeds, DEFAULT_SOURCES, librarySites, loadIdeas, sameLink, type Sources } from '../lib/discover'
@@ -22,7 +22,13 @@ export default function Discover() {
   const [saving, setSaving] = useState<Record<string, SaveState>>({})
   const [managing, setManaging] = useState(false)
   const [shown, setShown] = useState(40)
+  const [blog, setBlog] = useState('')
+  const [sort, setSort] = useState<'foryou' | 'newest'>('foryou')
+  const [view, setView] = useState<'grid' | 'swipe'>(() => { try { return localStorage.getItem('basil.discoverView') === 'swipe' ? 'swipe' : 'grid' } catch { return 'grid' } })
+  const [found, setFound] = useState<{ q: string; ideas: Idea[] } | null>(null)
+  const [searching, setSearching] = useState(false)
   const cols = useColumns()
+  useEffect(() => { try { localStorage.setItem('basil.discoverView', view) } catch {} }, [view])
 
   const feeds = useMemo(() => (recipes ? activeFeeds(sources, recipes) : null), [sources, recipes])
   const feedKey = feeds?.join(',')
@@ -37,6 +43,21 @@ export default function Discover() {
     if (sourcesReady) refresh()
   }, [feedKey, sourcesReady])
 
+  // look through each blog's whole archive, not just its newest posts
+  const term = q.trim()
+  useEffect(() => {
+    if (!feeds || term.length < 3) return setFound(null)
+    setSearching(true)
+    const t = setTimeout(() => {
+      loadIdeas(feeds, true, term)
+        .then((d) => setFound({ q: term, ideas: d.ideas }))
+        .catch(() => setFound({ q: term, ideas: [] }))
+        .finally(() => setSearching(false))
+    }, 600)
+    return () => { clearTimeout(t); setSearching(false) }
+  }, [term, feedKey])
+  const blogs = useMemo(() => [...new Set([...(feeds ?? []).map(siteName), ...(data?.ideas ?? []).map((i) => i.site)])].sort(), [feeds, data])
+
   const taste = useMemo(() => tasteProfile(recipes ?? []), [recipes])
   const list = useMemo(() => {
     if (!data || !recipes) return []
@@ -44,20 +65,24 @@ export default function Discover() {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
     const re = IDEA_FILTERS.find((f) => f.id === filter)?.re
     const seen = new Set<string>()
-    return data.ideas
+    const fromSearch = new Set(found && found.q === term ? found.ideas.map((i) => i.url) : [])
+    const pool = [...(found && found.q === term ? found.ideas : []), ...data.ideas]
+    return pool
       .filter((i) => {
         if (hide.has(i.url) || seen.has(i.url)) return false
         seen.add(i.url)
         if (saving[i.url]?.status === 'saved') return true
         if (recipes.some((r) => sameLink(r.sourceUrl, i.url))) return false
+        if (blog && i.site !== blog) return false
         if (re && !re.test(i.title)) return false
+        if (fromSearch.has(i.url)) return true
         const hay = `${i.title} ${i.summary ?? ''} ${i.site}`.toLowerCase()
         return words.every((w) => hay.includes(w))
       })
-      .map((i) => ({ i, s: scoreIdea(i, taste) }))
+      .map((i) => ({ i, s: sort === 'newest' ? Date.parse(i.published ?? '') || 0 : scoreIdea(i, taste) + (fromSearch.has(i.url) && keywordHit(i, words) ? 5 : 0) }))
       .sort((a, b) => b.s - a.s)
       .map((x) => x.i)
-  }, [data, recipes, hidden, q, filter, taste])
+  }, [data, recipes, hidden, q, filter, taste, found, blog, sort])
 
   async function saveIdea(idea: Idea) {
     setSaving((s) => ({ ...s, [idea.url]: { status: 'saving' } }))
@@ -77,15 +102,33 @@ export default function Discover() {
     <div className="page discover">
       <header className="plan-head">
         <div>
-          <p className="eyebrow">New ideas, picked for you</p>
+          <p className="eyebrow">Picked for you</p>
           <h1>Discover</h1>
         </div>
-        <button className="btn" onClick={() => setManaging(true)}><Icon name="book" size={18} /> Blogs</button>
+        <div className="disc-tools">
+          <button className="round-btn" onClick={() => { setFound(null); refresh(true) }} aria-label="Load new recipes" title="Load new recipes"><Icon name="refresh" /></button>
+          <button className="btn" onClick={() => setManaging(true)}><Icon name="book" size={18} /> Blogs</button>
+        </div>
       </header>
+      <div className="seg view-toggle">
+        <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')}><Icon name="grid" size={16} /> Browse</button>
+        <button className={view === 'swipe' ? 'on' : ''} onClick={() => setView('swipe')}><Icon name="cards" size={16} /> Swipe</button>
+      </div>
 
       <div className="search">
         <Icon name="search" size={18} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search ideas" aria-label="Search ideas" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search every blog, e.g. potato leek soup" aria-label="Search ideas" type="search" />
+        {searching && <span className="searching">Searching…</span>}
+      </div>
+      <div className="disc-selects">
+        <select value={blog} onChange={(e) => setBlog(e.target.value)} aria-label="Blog">
+          <option value="">All blogs</option>
+          {blogs.map((b) => <option key={b} value={b}>{b}</option>)}
+        </select>
+        <select value={sort} onChange={(e) => setSort(e.target.value as 'foryou' | 'newest')} aria-label="Sort">
+          <option value="foryou">Best for you</option>
+          <option value="newest">Newest</option>
+        </select>
       </div>
       <div className="chips">
         {IDEA_FILTERS.map((f) => (
@@ -108,6 +151,8 @@ export default function Discover() {
           <h2>No ideas here</h2>
           <p>Try another filter, or add more blogs.</p>
         </div>
+      ) : view === 'swipe' ? (
+        <SwipeDeck ideas={list.filter((i) => !saving[i.url])} saving={saving} onSave={saveIdea} onHide={hideIdea} />
       ) : (
         <>
           <div className="ideas-grid">
@@ -137,6 +182,110 @@ export default function Discover() {
         />
       )}
     </div>
+  )
+}
+
+function keywordHit(i: Idea, words: string[]) {
+  const t = i.title.toLowerCase()
+  return words.length > 0 && words.every((w) => t.includes(w))
+}
+
+/** One card at a time: swipe right for To try, left for not for me. */
+function SwipeDeck({ ideas, saving, onSave, onHide }: { ideas: Idea[]; saving: Record<string, SaveState>; onSave: (i: Idea) => void; onHide: (i: Idea) => void }) {
+  const [gone, setGone] = useState<Set<string>>(new Set())
+  const [drag, setDrag] = useState<{ x: number; y: number; startX: number; startY: number } | null>(null)
+  const [fly, setFly] = useState<{ url: string; dir: 1 | -1 } | null>(null)
+  const [last, setLast] = useState<{ idea: Idea; saved: boolean } | null>(null)
+  const deck = ideas.filter((i) => !gone.has(i.url))
+  const box = useRef<HTMLDivElement>(null)
+  // on a phone, bring the cards and buttons fully into view
+  useEffect(() => { if (innerWidth <= 820) box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, [])
+  const top = deck[0]
+
+  function decide(dir: 1 | -1) {
+    if (!top || fly) return
+    navigator.vibrate?.(12)
+    setFly({ url: top.url, dir })
+    setTimeout(() => {
+      if (dir === 1) onSave(top)
+      else onHide(top)
+      setGone((g) => new Set(g).add(top.url))
+      setLast({ idea: top, saved: dir === 1 })
+      setFly(null)
+      setDrag(null)
+    }, 250)
+  }
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'ArrowRight') decide(1); if (e.key === 'ArrowLeft') decide(-1) }
+    addEventListener('keydown', k)
+    return () => removeEventListener('keydown', k)
+  })
+
+  if (!top)
+    return (
+      <div className="empty">
+        <div className="empty-emoji">🎉</div>
+        <h2>You’ve seen them all</h2>
+        <p>Tap refresh later for new posts, or add more blogs.</p>
+      </div>
+    )
+
+  const dx = fly?.url === top.url ? fly.dir * 600 : drag ? drag.x - drag.startX : 0
+  const dy = drag && !fly ? (drag.y - drag.startY) * 0.3 : 0
+  const hint = dx > 40 ? 'yes' : dx < -40 ? 'no' : ''
+  return (
+    <div className="swipe" ref={box}>
+      <div className="swipe-stack">
+        {deck.slice(1, 3).reverse().map((i, k) => (
+          <div key={i.url} className={`swipe-card under u${k}`}><SwipeFace idea={i} /></div>
+        ))}
+        <div
+          key={top.url}
+          className={`swipe-card top ${drag && !fly ? 'dragging' : ''}`}
+          style={{ transform: `translate(${dx}px, ${dy}px) rotate(${dx / 18}deg)` }}
+          onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); setDrag({ x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY }) }}
+          onPointerMove={(e) => drag && setDrag({ ...drag, x: e.clientX, y: e.clientY })}
+          onPointerUp={() => {
+            if (!drag) return
+            const d = drag.x - drag.startX
+            if (Math.abs(d) > 90) decide(d > 0 ? 1 : -1)
+            else if (Math.abs(d) < 6 && Math.abs(drag.y - drag.startY) < 6) { setDrag(null); open(top.url, '_blank', 'noopener') }
+            else setDrag(null)
+          }}
+          onPointerCancel={() => setDrag(null)}
+        >
+          <SwipeFace idea={top} />
+          <span className={`swipe-stamp yes ${hint === 'yes' ? 'show' : ''}`}>To try</span>
+          <span className={`swipe-stamp no ${hint === 'no' ? 'show' : ''}`}>Nope</span>
+        </div>
+      </div>
+      <div className="swipe-buttons">
+        <button className="swipe-btn no" onClick={() => decide(-1)} aria-label="Not for me"><Icon name="x" size={30} /></button>
+        <button className="swipe-btn open" onClick={() => open(top.url, '_blank', 'noopener')} aria-label="Open the recipe"><Icon name="external" size={22} /></button>
+        <button className="swipe-btn yes" onClick={() => decide(1)} aria-label="Add to To try"><Icon name="heart" size={30} fill /></button>
+      </div>
+      <p className="muted center-text swipe-help">
+        {!last ? 'Swipe right to add to To try, left to skip. Tap the card to open the recipe.'
+          : !last.saved ? `Skipped “${last.idea.title}”.`
+          : saving[last.idea.url]?.status === 'failed' ? <>Couldn’t read “{last.idea.title}”. <a href={last.idea.url} target="_blank" rel="noreferrer">Open it</a> and use <Link to="/add#paste-text">Paste the recipe text</Link>.</>
+          : saving[last.idea.url]?.status === 'saved' ? `Added “${last.idea.title}” to To try.`
+          : `Adding “${last.idea.title}”…`}
+      </p>
+    </div>
+  )
+}
+
+function SwipeFace({ idea }: { idea: Idea }) {
+  const [imgOk, setImgOk] = useState(!!idea.image)
+  return (
+    <>
+      {imgOk ? <img src={idea.image} alt="" draggable={false} referrerPolicy="no-referrer" onError={() => setImgOk(false)} /> : <div className="idea-noimg">🍽️</div>}
+      <div className="swipe-text">
+        <strong>{idea.title}</strong>
+        <span>{idea.site}</span>
+        {idea.summary && <p>{idea.summary}</p>}
+      </div>
+    </>
   )
 }
 
