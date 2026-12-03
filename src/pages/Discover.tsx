@@ -72,7 +72,8 @@ export default function Discover() {
         if (hide.has(i.url) || seen.has(i.url)) return false
         seen.add(i.url)
         if (saving[i.url]?.status === 'saved') return true
-        if (recipes.some((r) => sameLink(r.sourceUrl, i.url))) return false
+        const t = i.title.trim().toLowerCase()
+        if (recipes.some((r) => sameLink(r.sourceUrl, i.url) || r.title.trim().toLowerCase() === t)) return false
         if (blog && i.site !== blog) return false
         if (re && !re.test(i.title)) return false
         if (fromSearch.has(i.url)) return true
@@ -113,7 +114,7 @@ export default function Discover() {
           <h1>Discover</h1>
         </div>
         <div className="disc-tools">
-          <button className="round-btn" onClick={() => { setFound(null); refresh(true) }} aria-label="Load new recipes" title="Load new recipes"><Icon name="refresh" /></button>
+          <button className="round-btn" onClick={() => { setFound(null); setSaving({}); refresh(true) }} aria-label="Load new recipes" title="Load new recipes"><Icon name="refresh" /></button>
           <button className="btn" onClick={() => setManaging(true)}><Icon name="book" size={18} /> Blogs</button>
         </div>
       </header>
