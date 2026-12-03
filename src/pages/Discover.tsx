@@ -12,7 +12,7 @@ type SaveState = { status: 'saving' } | { status: 'saved'; id: string } | { stat
 
 export default function Discover() {
   const { recipes } = useRecipes()
-  const { save } = useRecipeActions()
+  const { save, remove } = useRecipeActions()
   const [sources, setSources, sourcesReady] = useKv<Sources>('discoverSources', DEFAULT_SOURCES)
   const [hidden, setHidden] = useKv<string[]>('discoverHidden', [])
   const [data, setData] = useState<{ ideas: Idea[]; failed: string[] } | null>(null)
@@ -97,6 +97,13 @@ export default function Discover() {
     }
   }
   const hideIdea = (i: Idea) => setHidden([i.url, ...hidden].slice(0, 1000))
+  /** take back a swipe: un-skip it, or take it back out of To try */
+  async function undoIdea(i: Idea, saved: boolean) {
+    if (!saved) return setHidden(hidden.filter((u) => u !== i.url))
+    const st = saving[i.url]
+    if (st?.status === 'saved') await remove(st.id).catch(() => {})
+    setSaving((s) => { const n = { ...s }; delete n[i.url]; return n })
+  }
 
   return (
     <div className="page discover">
@@ -152,7 +159,7 @@ export default function Discover() {
           <p>Try another filter, or add more blogs.</p>
         </div>
       ) : view === 'swipe' ? (
-        <SwipeDeck ideas={list.filter((i) => !saving[i.url])} saving={saving} onSave={saveIdea} onHide={hideIdea} />
+        <SwipeDeck ideas={list.filter((i) => !saving[i.url])} saving={saving} onSave={saveIdea} onHide={hideIdea} onUndo={undoIdea} />
       ) : (
         <>
           <div className="ideas-grid">
@@ -191,12 +198,24 @@ function keywordHit(i: Idea, words: string[]) {
 }
 
 /** One card at a time: swipe right for To try, left for not for me. */
-function SwipeDeck({ ideas, saving, onSave, onHide }: { ideas: Idea[]; saving: Record<string, SaveState>; onSave: (i: Idea) => void; onHide: (i: Idea) => void }) {
+function SwipeDeck({ ideas, saving, onSave, onHide, onUndo }: { ideas: Idea[]; saving: Record<string, SaveState>; onSave: (i: Idea) => void; onHide: (i: Idea) => void; onUndo: (i: Idea, saved: boolean) => void }) {
   const [gone, setGone] = useState<Set<string>>(new Set())
   const [drag, setDrag] = useState<{ x: number; y: number; startX: number; startY: number } | null>(null)
   const [fly, setFly] = useState<{ url: string; dir: 1 | -1 } | null>(null)
-  const [last, setLast] = useState<{ idea: Idea; saved: boolean } | null>(null)
-  const deck = ideas.filter((i) => !gone.has(i.url))
+  const [history, setHistory] = useState<{ idea: Idea; saved: boolean }[]>([])
+  const last = history[history.length - 1] ?? null
+  function undo() {
+    if (!last || fly) return
+    onUndo(last.idea, last.saved)
+    setGone((g) => { const n = new Set(g); n.delete(last.idea.url); return n })
+    setHistory((h) => h.slice(0, -1))
+    setFront(last.idea)
+  }
+  const [front, setFront] = useState<Idea | null>(null)
+  const deck = (() => {
+    const d = ideas.filter((i) => !gone.has(i.url) && i.url !== front?.url)
+    return front && !gone.has(front.url) ? [front, ...d] : d
+  })()
   const box = useRef<HTMLDivElement>(null)
   // on a phone, bring the cards and buttons fully into view
   useEffect(() => { if (innerWidth <= 820) box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, [])
@@ -205,12 +224,13 @@ function SwipeDeck({ ideas, saving, onSave, onHide }: { ideas: Idea[]; saving: R
   function decide(dir: 1 | -1) {
     if (!top || fly) return
     navigator.vibrate?.(12)
+    if (front?.url === top.url) setFront(null)
     setFly({ url: top.url, dir })
     setTimeout(() => {
       if (dir === 1) onSave(top)
       else onHide(top)
       setGone((g) => new Set(g).add(top.url))
-      setLast({ idea: top, saved: dir === 1 })
+      setHistory((h) => [...h, { idea: top, saved: dir === 1 }])
       setFly(null)
       setDrag(null)
     }, 250)
@@ -227,6 +247,7 @@ function SwipeDeck({ ideas, saving, onSave, onHide }: { ideas: Idea[]; saving: R
         <div className="empty-emoji">🎉</div>
         <h2>You’ve seen them all</h2>
         <p>Tap refresh later for new posts, or add more blogs.</p>
+        {last && <button className="btn" onClick={undo}><Icon name="undo" size={18} /> Undo last swipe</button>}
       </div>
     )
 
@@ -261,6 +282,7 @@ function SwipeDeck({ ideas, saving, onSave, onHide }: { ideas: Idea[]; saving: R
       </div>
       <div className="swipe-buttons">
         <button className="swipe-btn no" onClick={() => decide(-1)} aria-label="Not for me"><Icon name="x" size={30} /></button>
+        <button className="swipe-btn open" onClick={undo} disabled={!last} aria-label="Undo last swipe" title="Undo"><Icon name="undo" size={22} /></button>
         <button className="swipe-btn open" onClick={() => open(top.url, '_blank', 'noopener')} aria-label="Open the recipe"><Icon name="external" size={22} /></button>
         <button className="swipe-btn yes" onClick={() => decide(1)} aria-label="Add to To try"><Icon name="heart" size={30} fill /></button>
       </div>

@@ -580,3 +580,4 @@ details.clipper[open] summary { margin-bottom: 10px; }
   .swipe-btn { width: 58px; height: 58px; }
   .swipe-help { padding-bottom: 100px; }
 }
+.swipe-btn:disabled { opacity: .35; }
