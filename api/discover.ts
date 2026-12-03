@@ -10,6 +10,7 @@ export async function GET(req: Request) {
   const params = new URL(req.url).searchParams
   const asked = params.get('feeds')
   const q = params.get('q')?.trim().slice(0, 80)
+  const page = Math.min(20, Math.max(1, Number(params.get('page')) || 1))
   const feeds = [...new Set((asked ? asked.split(',') : DEFAULT_FEEDS).map((s) => s.trim()).filter(Boolean))].slice(0, 30)
 
   const failed: string[] = []
@@ -35,6 +36,27 @@ export async function GET(req: Request) {
     } catch {}
     return []
   }
+  const substack = async (origin: string, extra: string): Promise<Idea[]> => {
+    const r = await fetch(`${origin}/api/v1/archive?sort=new&limit=20${extra}`, { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(7000) })
+    if (!r.ok) return []
+    const posts = (await r.json()) as any[]
+    const site = new URL(origin).hostname.replace(/^www\./, '')
+    return posts.filter((p) => p?.canonical_url && p?.title).map((p) => ({
+      url: p.canonical_url, title: p.title, image: p.cover_image ?? undefined, site,
+      published: p.post_date, summary: p.subtitle ?? p.description ?? undefined,
+    }))
+  }
+  // older posts: page 2, 3… of the feed (WordPress), or further back in a Substack archive
+  const older = async (f: string): Promise<Idea[]> => {
+    const u = new URL(f)
+    try {
+      if (/\.substack\.com$/i.test(u.hostname)) return await substack(u.origin, `&offset=${(page - 1) * 20}`)
+      const xml = await get(`${f}${f.includes('?') ? '&' : '?'}paged=${page}`, 7000)
+      return xml ? parseFeed(xml, f) : []
+    } catch {
+      return []
+    }
+  }
   // search a blog's whole archive: WordPress search feeds, and Substack's archive search
   const search = async (f: string): Promise<Idea[]> => {
     const u = new URL(f)
@@ -58,6 +80,7 @@ export async function GET(req: Request) {
     feeds.map(async (f): Promise<Idea[]> => {
       if (checkUrl(f) instanceof Response) return (failed.push(f), [])
       if (q) return search(f)
+      if (page > 1) return older(f)
       const ideas = await read(f)
       if (!ideas.length) failed.push(f)
       return ideas

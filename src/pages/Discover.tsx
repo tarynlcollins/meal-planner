@@ -27,6 +27,8 @@ export default function Discover() {
   const [view, setView] = useState<'grid' | 'swipe'>(() => { try { return localStorage.getItem('basil.discoverView') === 'swipe' ? 'swipe' : 'grid' } catch { return 'grid' } })
   const [found, setFound] = useState<{ q: string; ideas: Idea[] } | null>(null)
   const [searching, setSearching] = useState(false)
+  const [page, setPage] = useState(1)
+  const [digging, setDigging] = useState(false)
   const cols = useColumns()
   useEffect(() => { try { localStorage.setItem('basil.discoverView', view) } catch {} }, [view])
 
@@ -97,6 +99,27 @@ export default function Discover() {
       setSaving((s) => ({ ...s, [idea.url]: { status: 'failed', message: err.message, blocked: err.blocked } }))
     }
   }
+  /** Put away everything on screen and go further back in each blog for more. */
+  async function clearAndFindMore() {
+    if (!feeds || !data) return
+    setDigging(true)
+    setHidden([...list.map((i) => i.url), ...hidden].slice(0, 3000))
+    setSaving({})
+    let next = page
+    let fresh: Idea[] = []
+    // keep going back until something new turns up (at most a few pages)
+    for (let tries = 0; tries < 3 && !fresh.length; tries++) {
+      next += 1
+      const got = await loadIdeas(feeds, true, '', next).catch(() => ({ ideas: [] as Idea[], failed: [] }))
+      const known = new Set(data.ideas.map((i) => i.url))
+      fresh = got.ideas.filter((i) => !known.has(i.url))
+    }
+    setPage(next)
+    setData({ ...data, ideas: [...data.ideas, ...fresh] })
+    setShown(40)
+    setDigging(false)
+    scrollTo({ top: 0, behavior: 'smooth' })
+  }
   const hideIdea = (i: Idea) => setHidden([i.url, ...hidden].slice(0, 1000))
   /** take back a swipe: un-skip it, or take it back out of To try */
   async function undoIdea(i: Idea, saved: boolean) {
@@ -158,9 +181,10 @@ export default function Discover() {
           <div className="empty-emoji">🔍</div>
           <h2>No ideas here</h2>
           <p>Try another filter, or add more blogs.</p>
+          <button className="btn btn-primary" onClick={clearAndFindMore} disabled={digging}><Icon name="refresh" size={18} /> {digging ? 'Finding more…' : 'Find more'}</button>
         </div>
       ) : view === 'swipe' ? (
-        <SwipeDeck ideas={list.filter((i) => !saving[i.url])} saving={saving} onSave={saveIdea} onHide={hideIdea} onUndo={undoIdea} />
+        <SwipeDeck ideas={list.filter((i) => !saving[i.url])} saving={saving} onSave={saveIdea} onHide={hideIdea} onUndo={undoIdea} onMore={clearAndFindMore} />
       ) : (
         <>
           <div className="ideas-grid">
@@ -172,9 +196,12 @@ export default function Discover() {
               </div>
             ))}
           </div>
-          {list.length > shown && (
-            <div className="center-text"><button className="btn" onClick={() => setShown(shown + 40)}>Show more</button></div>
-          )}
+          <div className="center-text more-row">
+            {list.length > shown && <button className="btn" onClick={() => setShown(shown + 40)}>Show more</button>}
+            <button className="btn btn-primary" onClick={clearAndFindMore} disabled={digging}>
+              <Icon name="refresh" size={18} /> {digging ? 'Finding more…' : 'Clear all & find more'}
+            </button>
+          </div>
         </>
       )}
 
@@ -199,7 +226,7 @@ function keywordHit(i: Idea, words: string[]) {
 }
 
 /** One card at a time: swipe right for To try, left for not for me. */
-function SwipeDeck({ ideas, saving, onSave, onHide, onUndo }: { ideas: Idea[]; saving: Record<string, SaveState>; onSave: (i: Idea) => void; onHide: (i: Idea) => void; onUndo: (i: Idea, saved: boolean) => void }) {
+function SwipeDeck({ ideas, saving, onSave, onHide, onUndo, onMore }: { ideas: Idea[]; saving: Record<string, SaveState>; onSave: (i: Idea) => void; onHide: (i: Idea) => void; onUndo: (i: Idea, saved: boolean) => void; onMore: () => void }) {
   const [gone, setGone] = useState<Set<string>>(new Set())
   const [drag, setDrag] = useState<{ x: number; y: number; startX: number; startY: number } | null>(null)
   const [fly, setFly] = useState<{ url: string; dir: 1 | -1 } | null>(null)
@@ -248,6 +275,7 @@ function SwipeDeck({ ideas, saving, onSave, onHide, onUndo }: { ideas: Idea[]; s
         <div className="empty-emoji">🎉</div>
         <h2>You’ve seen them all</h2>
         <p>Tap refresh later for new posts, or add more blogs.</p>
+        <button className="btn btn-primary" onClick={onMore}><Icon name="refresh" size={18} /> Find more</button>
         {last && <button className="btn" onClick={undo}><Icon name="undo" size={18} /> Undo last swipe</button>}
       </div>
     )

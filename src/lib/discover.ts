@@ -36,19 +36,19 @@ export function activeFeeds(s: Sources, recipes: Recipe[]): string[] {
 }
 
 const CACHE = 'basil.discover'
-export async function loadIdeas(feeds: string[], fresh = false, q = ''): Promise<{ ideas: Idea[]; failed: string[] }> {
-  const key = feeds.join(',') + (q ? `|${q}` : '')
+export async function loadIdeas(feeds: string[], fresh = false, q = '', page = 1): Promise<{ ideas: Idea[]; failed: string[] }> {
+  const key = feeds.join(',') + (q ? `|${q}` : '') + (page > 1 ? `#${page}` : '')
   if (!fresh) {
     try {
       const c = JSON.parse(sessionStorage.getItem(CACHE) ?? 'null')
       if (c && c.key === key && Date.now() - c.at < 30 * 60_000) return c.data
     } catch {}
   }
-  const res = await fetch(`/api/discover?feeds=${encodeURIComponent(feeds.join(','))}${q ? `&q=${encodeURIComponent(q)}` : ''}`, { headers: await authHeaders() })
+  const res = await fetch(`/api/discover?feeds=${encodeURIComponent(feeds.join(','))}${q ? `&q=${encodeURIComponent(q)}` : ''}${page > 1 ? `&page=${page}` : ''}`, { headers: await authHeaders() })
   const body = await res.json().catch(() => ({}))
   if (!res.ok || !Array.isArray(body.ideas)) throw new Error(body.error ?? `Couldn’t load ideas (error ${res.status}).`)
   const data = { ideas: body.ideas as Idea[], failed: (body.failed ?? []) as string[] }
-  if (!q) try { sessionStorage.setItem(CACHE, JSON.stringify({ key, at: Date.now(), data })) } catch {}
+  if (!q && page === 1) try { sessionStorage.setItem(CACHE, JSON.stringify({ key, at: Date.now(), data })) } catch {}
   return data
 }
 
