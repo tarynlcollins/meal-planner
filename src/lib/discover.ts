@@ -27,6 +27,7 @@ export function activeFeeds(s: Sources, recipes: Recipe[]): string[] {
   const out: string[] = []
   for (const f of [...s.feeds, ...librarySites(recipes)]) {
     const h = host(f)
+    if (h === 'substack.com') continue // a profile link saved before Substack support; not a feed
     if (seen.has(h) || s.removed.some((r) => host(r) === h)) continue
     seen.add(h)
     out.push(f)

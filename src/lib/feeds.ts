@@ -30,6 +30,10 @@ export function feedUrlFor(input: string): string | null {
   if (!/^https?:\/\//i.test(s)) s = 'https://' + s
   try {
     const u = new URL(s)
+    // Substack: substack.com/@name, open.substack.com/pub/name, name.substack.com/...
+    const sub = /^\/@([\w-]+)/.exec(u.pathname) ?? /^\/pub\/([\w-]+)/.exec(u.pathname)
+    if (/(^|\.)substack\.com$/i.test(u.hostname) && sub) return `https://${sub[1]}.substack.com/feed`
+    if (/\.substack\.com$/i.test(u.hostname)) return `${u.origin}/feed`
     if (/\/(feed|rss)\/?$|\.xml$|\/atom\/?$/i.test(u.pathname)) return u.href
     return `${u.origin}/feed/`
   } catch {
@@ -111,6 +115,20 @@ export function parseFeed(xml: string, feedUrl: string): Idea[] {
     out.push({ url, title, image, site, published: tag(b, 'pubDate') ?? tag(b, 'published') ?? tag(b, 'updated'), summary })
   }
   return out
+}
+
+/** Other places a site's feed might live, plus any feed the home page points to. */
+export function feedCandidates(feed: string, homeHtml?: string): string[] {
+  const u = new URL(feed)
+  const out = [`${u.origin}/feed`, `${u.origin}/feed/`, `${u.origin}/rss`, `${u.origin}/rss.xml`, `${u.origin}/feed.xml`, `${u.origin}/atom.xml`, `${u.origin}/index.xml`]
+  if (homeHtml) {
+    const links = homeHtml.match(/<link\s[^>]*type=["']application\/(rss|atom)\+xml["'][^>]*>/gi) ?? []
+    for (const l of links) {
+      const href = /href=["']([^"']+)["']/i.exec(l)?.[1]
+      if (href) try { out.unshift(new URL(decode(href), u.origin).href) } catch {}
+    }
+  }
+  return [...new Set(out)].filter((x) => x !== feed)
 }
 
 /** Posts that are lists of recipes, gift guides etc. rather than one recipe. */

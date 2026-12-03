@@ -30,6 +30,9 @@ describe('feeds', () => {
     expect(feedUrlFor('pinchofyum.com')).toBe('https://pinchofyum.com/feed/')
     expect(feedUrlFor('https://x.com/some-recipe/')).toBe('https://x.com/feed/')
     expect(feedUrlFor('https://x.com/rss')).toBe('https://x.com/rss')
+    expect(feedUrlFor('cook.substack.com')).toBe('https://cook.substack.com/feed')
+    expect(feedUrlFor('https://substack.com/@cook')).toBe('https://cook.substack.com/feed')
+    expect(feedUrlFor('https://open.substack.com/pub/cook/p/soup')).toBe('https://cook.substack.com/feed')
   })
   it('ranks by taste', () => {
     const taste = tasteProfile([{ title: 'Tuscan Chicken Pasta', tags: [], favorite: true, rating: 5, timesCooked: 3 } as any])
