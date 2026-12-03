@@ -106,3 +106,13 @@ export const addDays = (s: string, n: number) => {
   return isoDay(d)
 }
 export const today = () => isoDay(new Date())
+
+/** Put a dinner on the first night from today that has nothing planned. Returns that day. */
+export async function addToNextOpenNight(recipeId: string): Promise<string> {
+  const from = today()
+  const taken = new Set((await planRepo.range(from, addDays(from, 365))).filter((e) => e.slot === 'dinner').map((e) => e.day))
+  let day = from
+  while (taken.has(day)) day = addDays(day, 1)
+  await planRepo.add({ day, slot: 'dinner', recipeId })
+  return day
+}

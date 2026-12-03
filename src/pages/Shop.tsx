@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
-import { addDays, parseDay, planRepo } from '../lib/planRepo'
+import { addDays, parseDay, planRepo, today } from '../lib/planRepo'
 import { aisleFor, AISLES, listAsText, normalizeName, shoppingList, STORES, type HiddenItem, type ListRules, type ShopItem, type Store } from '../lib/shopping'
 import { usePlan, usePlanStart } from '../lib/usePlan'
-import { useRecipes } from '../lib/useRecipes'
+import { useRecipeActions, useRecipes } from '../lib/useRecipes'
+import type { Recipe } from '../lib/types'
 
 type Extra = { key: string; name: string }
 
@@ -31,12 +32,16 @@ export default function Shop() {
   const { recipes } = useRecipes()
   const { entries } = usePlan(start)
   const [prefs, setPrefs] = useKv<Record<string, Store>>('storePrefs', {})
-  const [checked, setChecked] = useKv<string[]>(`checked:${start}`, [])
+  // item key -> the day it was checked off (older lists stored a plain array of keys)
+  const [checkedRaw, setChecked] = useKv<Record<string, string> | string[]>(`checked:${start}`, {})
+  const checked: Record<string, string> = Array.isArray(checkedRaw) ? Object.fromEntries(checkedRaw.map((k) => [k, ''])) : checkedRaw
+  const [lastChecked, setLastChecked] = useState<ShopItem | null>(null)
+  const { patch } = useRecipeActions()
   const [extras, setExtras] = useKv<Extra[]>(`extras:${start}`, [])
   const [store, setStore] = useState<Store>('Albertsons')
   const [newItem, setNewItem] = useState('')
   const [copied, setCopied] = useState(false)
-  const [showDone, setShowDone] = useState(false)
+  const [showDone, setShowDone] = useState(true)
   const [rules, setRules] = useKv<ListRules>('listRules', {})
   const [editing, setEditing] = useState<ShopItem | null>(null)
   const [showHidden, setShowHidden] = useState(false)
@@ -83,13 +88,48 @@ export default function Shop() {
 
   const storeOf = (i: ShopItem): Store => prefs[i.key] ?? 'Albertsons'
   const inStore = items.filter((i) => storeOf(i) === store)
-  const checkedSet = new Set(checked)
+  const checkedSet = new Set(Object.keys(checked))
+  const day = today()
   const toBuy = inStore.filter((i) => !i.staple && !checkedSet.has(i.key))
   const pantry = inStore.filter((i) => i.staple && !checkedSet.has(i.key))
-  const done = inStore.filter((i) => checkedSet.has(i.key))
+  const done = inStore.filter((i) => checked[i.key] === day)
   const counts = Object.fromEntries(STORES.map((s) => [s, items.filter((i) => storeOf(i) === s && !checkedSet.has(i.key) && !i.staple).length]))
 
-  const toggle = (i: ShopItem) => setChecked(checkedSet.has(i.key) ? checked.filter((k) => k !== i.key) : [...checked, i.key])
+  function toggle(i: ShopItem) {
+    const next = { ...checked }
+    if (i.key in next) {
+      delete next[i.key]
+      if (lastChecked?.key === i.key) setLastChecked(null)
+    } else {
+      next[i.key] = day
+      setLastChecked(i)
+    }
+    setChecked(next)
+  }
+  useEffect(() => {
+    if (!lastChecked) return
+    const t = setTimeout(() => setLastChecked(null), 6000)
+    return () => clearTimeout(t)
+  }, [lastChecked])
+
+  // optional: make the same change in the recipes themselves
+  const recipeById = new Map((recipes ?? []).map((r) => [r.id, r]))
+  function renameInRecipes(i: ShopItem, to: string) {
+    const from = i.renamedFrom ?? i.key
+    for (const { id } of i.recipes) {
+      const r = recipeById.get(id)
+      if (!r) continue
+      const ingredients = r.ingredients.map((g) =>
+        normalizeName(g.name) === from ? { ...g, name: to, raw: g.raw.replace(new RegExp(g.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), to) } : g,
+      )
+      patch(r, { ingredients })
+    }
+  }
+  function removeFromRecipe(i: ShopItem, recipeId: string) {
+    const from = i.renamedFrom ?? i.key
+    const r: Recipe | undefined = recipeById.get(recipeId)
+    if (r) patch(r, { ingredients: r.ingredients.filter((g) => normalizeName(g.name) !== from) })
+  }
   const move = (i: ShopItem) => setPrefs({ ...prefs, [i.key]: storeOf(i) === 'Albertsons' ? 'Costco' : 'Albertsons' })
   const removeExtra = (i: ShopItem) => setExtras(extras.filter((x) => x.key !== i.key))
 
@@ -164,7 +204,7 @@ export default function Shop() {
           {done.length > 0 && (
             <section className="aisle">
               <button className="done-toggle" onClick={() => setShowDone(!showDone)}>
-                {showDone ? 'Hide' : 'Show'} {done.length} checked off
+                {showDone ? 'Hide' : 'Show'} shopped today ({done.length})
               </button>
               {showDone && <ItemList items={done} checked={checkedSet} onToggle={toggle} onMove={move} onRemove={removeExtra} onEdit={setEditing} store={store} />}
             </section>
@@ -189,15 +229,21 @@ export default function Shop() {
               )}
             </section>
           )}
-          <p className="muted plan-tip">Tap <b>→ {store === 'Albertsons' ? 'Costco' : 'Albertsons'}</b> on an item to move it. Basil remembers where you buy it next time. Tap the pencil to rename an item or leave it off. Your recipes stay the same.</p>
+          <p className="muted plan-tip">Tap <b>→ {store === 'Albertsons' ? 'Costco' : 'Albertsons'}</b> on an item to move it. Basil remembers where you buy it next time. Tap the pencil to rename an item or leave it off.</p>
         </>
+      )}
+      {lastChecked && !editing && (
+        <div className="toast" role="status">
+          <span><Icon name="check" size={16} /> {lastChecked.name}</span>
+          <button onClick={() => toggle(lastChecked)}>Undo</button>
+        </div>
       )}
       {editing && (
         <EditItem
           item={editing}
           onClose={() => setEditing(null)}
-          onRename={(to) => { rename(editing, to); setEditing(null) }}
-          onSkip={(id) => { skipFor(editing, id); setEditing(null) }}
+          onRename={(to, alsoRecipe) => { if (alsoRecipe) renameInRecipes(editing, to); rename(editing, to); setEditing(null) }}
+          onSkip={(id, alsoRecipe) => { if (alsoRecipe) removeFromRecipe(editing, id); else skipFor(editing, id); setEditing(null) }}
           onNever={() => { neverList(editing); setEditing(null) }}
         />
       )}
@@ -205,8 +251,18 @@ export default function Shop() {
   )
 }
 
-function EditItem({ item, onClose, onRename, onSkip, onNever }: { item: ShopItem; onClose: () => void; onRename: (to: string) => void; onSkip: (recipeId: string) => void; onNever: () => void }) {
+type Pending = { kind: 'rename'; to: string } | { kind: 'skip'; recipeId: string; title: string }
+
+function EditItem({ item, onClose, onRename, onSkip, onNever }: { item: ShopItem; onClose: () => void; onRename: (to: string, alsoRecipe: boolean) => void; onSkip: (recipeId: string, alsoRecipe: boolean) => void; onNever: () => void }) {
   const [name, setName] = useState(item.name)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const titles = item.recipes.map((r) => r.title)
+  const recipeWord = titles.length === 1 ? `“${titles[0]}”` : `all ${titles.length} recipes`
+  const finish = (alsoRecipe: boolean) => {
+    if (!pending) return
+    if (pending.kind === 'rename') onRename(pending.to, alsoRecipe)
+    else onSkip(pending.recipeId, alsoRecipe)
+  }
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <div className="picker edit-item" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Change ${item.name}`}>
@@ -214,20 +270,34 @@ function EditItem({ item, onClose, onRename, onSkip, onNever }: { item: ShopItem
           <h2>{item.name}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" size={18} /></button>
         </div>
-        {item.renamedFrom && <p className="muted">The recipe calls it “{item.renamedFrom}”.</p>}
-        <form className="add-item" onSubmit={(e) => { e.preventDefault(); onRename(name) }}>
-          <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Call it" autoFocus />
-          <button className="btn btn-primary" disabled={!name.trim()}>Rename</button>
-        </form>
-        <p className="muted small">Renames it on every shopping list from now on, e.g. “red pepper crema” → “Sour cream”. Your recipe isn’t changed.</p>
-        {item.recipes.length > 0 && (
-          <div className="leave-off">
-            <h3>Leave it off the list</h3>
-            {item.recipes.map((r) => (
-              <button key={r.id} className="btn" onClick={() => onSkip(r.id)}>For {r.title}</button>
-            ))}
-            <button className="btn" onClick={onNever}>Always, for every recipe</button>
+        {pending ? (
+          <div className="confirm-recipe">
+            <p>
+              {pending.kind === 'rename'
+                ? <>Also change it to <b>{pending.to}</b> in {recipeWord}?</>
+                : <>Also take <b>{item.name}</b> out of “{pending.title}”?</>}
+            </p>
+            <button className="btn btn-primary" onClick={() => finish(true)}>Yes, change the recipe too</button>
+            <button className="btn" onClick={() => finish(false)}>No, just the shopping list</button>
           </div>
+        ) : (
+          <>
+            {item.renamedFrom && <p className="muted">The recipe calls it “{item.renamedFrom}”.</p>}
+            <form className="add-item" onSubmit={(e) => { e.preventDefault(); if (name.trim()) item.recipes.length ? setPending({ kind: 'rename', to: name.trim() }) : onRename(name, false) }}>
+              <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Call it" autoFocus />
+              <button className="btn btn-primary" disabled={!name.trim()}>Rename</button>
+            </form>
+            <p className="muted small">For example, “red pepper crema” → “Sour cream”.</p>
+            {item.recipes.length > 0 && (
+              <div className="leave-off">
+                <h3>Leave it off the list</h3>
+                {item.recipes.map((r) => (
+                  <button key={r.id} className="btn" onClick={() => setPending({ kind: 'skip', recipeId: r.id, title: r.title })}>For {r.title}</button>
+                ))}
+                <button className="btn" onClick={onNever}>Always, for every recipe</button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

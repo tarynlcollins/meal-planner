@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { addToNextOpenNight, parseDay } from '../lib/planRepo'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { Photo } from '../components/Photo'
@@ -16,6 +17,13 @@ export default function RecipeView() {
   const [tab, setTab] = useState<'ingredients' | 'steps'>('ingredients')
   const [search] = useSearchParams()
   const justImported = search.get('imported') === '1'
+  const [added, setAdded] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  useEffect(() => {
+    if (!added) return
+    const t = setTimeout(() => setAdded(null), 6000)
+    return () => clearTimeout(t)
+  }, [added])
 
   if (recipe === undefined) return <div className="page"><div className="hero skeleton" /></div>
   if (recipe === null)
@@ -86,10 +94,29 @@ export default function RecipeView() {
           </div>
         </div>
 
-        {recipe.steps.length > 0 && (
-          <Link className="btn btn-primary cook-btn" to={`/recipes/${recipe.id}/cook${current && current !== base ? `?servings=${current}` : ''}`}>
-            <Icon name="chef" size={18} /> Start cooking
-          </Link>
+        <div className="recipe-actions">
+          {recipe.steps.length > 0 && (
+            <Link className="btn btn-primary cook-btn" to={`/recipes/${recipe.id}/cook${current && current !== base ? `?servings=${current}` : ''}`}>
+              <Icon name="chef" size={18} /> Start cooking
+            </Link>
+          )}
+          <button
+            className="btn cook-btn"
+            disabled={adding}
+            onClick={async () => {
+              setAdding(true)
+              try { setAdded(await addToNextOpenNight(recipe.id)) } catch (e: any) { alert(`Couldn’t add it: ${e?.message ?? e}`) }
+              setAdding(false)
+            }}
+          >
+            <Icon name="calendar" size={18} /> Add to menu
+          </button>
+        </div>
+        {added && (
+          <div className="toast" role="status">
+            <span><Icon name="check" size={16} /> Added to {parseDay(added).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+            <Link to="/plan">See plan</Link>
+          </div>
         )}
 
         <div className="seg show-mobile-flex">
