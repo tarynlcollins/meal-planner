@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildList, normalizeName, aisleFor } from './shopping'
+import { buildList, normalizeName, aisleFor, shoppingList } from './shopping'
 import { planDays, proteinOf } from './autoplan'
 import { parseIngredientBlock } from './ingredients'
 import type { Recipe } from './types'
@@ -22,12 +22,27 @@ describe('shopping list', () => {
     ])
     const by = Object.fromEntries(items.map((i) => [i.key, i]))
     expect(by['chicken breast'].amounts).toBe('1½ lb')
-    expect(by['olive oil'].amounts).toBe('3 tbsp')
-    expect(by['olive oil'].staple).toBe(true)
+    expect(by['olive oil']).toBeUndefined() // always left off
     expect(by['garlic'].amounts).toBe('5 cloves')
     expect(by['heavy cream'].aisle).toBe('Dairy & Eggs')
-    expect(by['salt'].amounts).toBe('')
-    expect(by['chicken breast'].recipes).toEqual(['A', 'B'])
+    expect(by['salt']).toBeUndefined()
+    expect(by['heavy cream'].amounts).toBe('1 cup')
+    expect(by['chicken breast'].recipes.map((r) => r.title)).toEqual(['A', 'B'])
+  })
+  it('applies renames, per-recipe skips and never-list', () => {
+    const a = R('A', '1/2 cup red pepper crema\n1 cup ricotta\n1 tbsp vanilla')
+    const b = R('B', '1 cup sour cream\n1 cup ricotta')
+    const { items, hidden } = shoppingList([{ recipe: a }, { recipe: b }], {
+      renames: { 'red pepper crema': 'Sour cream' },
+      skips: { A: ['ricotta'] },
+      never: ['vanilla'],
+    })
+    const by = Object.fromEntries(items.map((i) => [i.key, i]))
+    expect(by['sour cream'].amounts).toBe('1½ cups')
+    expect(by['sour cream'].recipes).toHaveLength(2)
+    expect(by['ricotta'].recipes.map((r) => r.title)).toEqual(['B'])
+    expect(by['vanilla']).toBeUndefined()
+    expect(hidden.map((h) => h.key).sort()).toEqual(['ricotta', 'vanilla'])
   })
   it('scales by servings', () => {
     const items = buildList([{ recipe: R('A', '1 cup rice'), servings: 8 }])

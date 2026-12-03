@@ -28,8 +28,10 @@ const AISLE_RULES: [Aisle, RegExp][] = [
   ['Drinks', /\b(juice|soda|wine|beer|coffee|tea)\b/],
 ]
 
-/** Things nearly everyone already has; shown separately so you can skip them. */
-const STAPLES = /^(salt|kosher salt|sea salt|pepper|black pepper|ground black pepper|freshly ground black pepper|salt and pepper|salt and black pepper|water|olive oil|vegetable oil|canola oil|cooking spray|oil|ice)$/
+/** Never put on the list (you always have them). */
+const ALWAYS_OFF = /^(salt|kosher salt|sea salt|table salt|pepper|black pepper|ground black pepper|cracked black pepper|white pepper|salt and pepper|salt and black pepper|salt and ground black pepper|salt & pepper|water|ice|olive oil|extra[- ]virgin olive oil|extra[- ]virgin olive oil or canola oil)$/
+/** Things most kitchens have; shown separately so you can skip them. */
+const STAPLES = /^(vegetable oil|canola oil|cooking spray|oil|cooking oil|avocado oil)$/
 
 export function aisleFor(name: string): Aisle {
   const n = name.toLowerCase()
@@ -65,7 +67,7 @@ function toAmount(i: Ingredient, factor: number): Amount | undefined {
   const q = (i.qtyMax ?? i.qty) * factor // round up to the bigger end of a range when shopping
   if (i.unit && VOLUME_TSP[i.unit]) return { kind: 'volume', value: q * VOLUME_TSP[i.unit] }
   if (i.unit && WEIGHT_OZ[i.unit]) return { kind: 'weight', value: q * WEIGHT_OZ[i.unit] }
-  return { kind: 'count', value: q, unit: i.unit && !['large', 'medium', 'small'].includes(i.unit) ? i.unit : undefined }
+  return { kind: 'count', value: q, unit: i.unit && !['large', 'medium', 'small', 'unit'].includes(i.unit) ? i.unit : undefined }
 }
 
 function showVolume(tsp: number): string {
@@ -90,7 +92,9 @@ export interface ShopItem {
   aisle: Aisle
   staple: boolean
   /** which recipes it's for */
-  recipes: string[]
+  recipes: { id: string; title: string }[]
+  /** the original name, when it was renamed */
+  renamedFrom?: string
   custom?: boolean
 }
 
@@ -99,18 +103,48 @@ export interface PlannedMeal {
   servings?: number
 }
 
-export function buildList(meals: PlannedMeal[]): ShopItem[] {
-  const map = new Map<string, { name: string; amounts: Amount[]; recipes: Set<string>; anyUnmeasured: boolean }>()
+/** Your shopping-list-only tweaks; recipes themselves are never changed. */
+export interface ListRules {
+  /** normalized name -> what to call it instead (e.g. "red pepper crema" -> "Sour cream") */
+  renames?: Record<string, string>
+  /** recipe id -> normalized names to leave off for that recipe */
+  skips?: Record<string, string[]>
+  /** normalized names never to put on the list */
+  never?: string[]
+}
+
+export interface HiddenItem {
+  key: string
+  name: string
+  recipe?: { id: string; title: string }
+}
+
+export function shoppingList(meals: PlannedMeal[], rules: ListRules = {}): { items: ShopItem[]; hidden: HiddenItem[] } {
+  type Entry = { name: string; amounts: Amount[]; recipes: Map<string, string>; anyUnmeasured: boolean; renamedFrom?: string }
+  const map = new Map<string, Entry>()
+  const hidden = new Map<string, HiddenItem>()
   for (const { recipe, servings } of meals) {
     const factor = servings && recipe.servings ? servings / recipe.servings : 1
     for (const ing of recipe.ingredients) {
-      const key = normalizeName(ing.name)
-      if (!key || key === 'water') continue
-      const e = map.get(key) ?? { name: ing.name.replace(/\(.*?\)/g, '').trim(), amounts: [], recipes: new Set(), anyUnmeasured: false }
+      const origKey = normalizeName(ing.name)
+      if (!origKey || ALWAYS_OFF.test(origKey)) continue
+      const cleanName = ing.name.replace(/\(.*?\)/g, '').trim()
+      if (rules.skips?.[recipe.id]?.includes(origKey)) {
+        hidden.set(`${recipe.id}:${origKey}`, { key: origKey, name: cleanName, recipe: { id: recipe.id, title: recipe.title } })
+        continue
+      }
+      const renamed = rules.renames?.[origKey]
+      const key = renamed ? normalizeName(renamed) : origKey
+      if (rules.never?.includes(key) || ALWAYS_OFF.test(key)) {
+        hidden.set(key, { key, name: renamed ?? cleanName })
+        continue
+      }
+      const e: Entry = map.get(key) ?? { name: renamed ?? cleanName, amounts: [], recipes: new Map(), anyUnmeasured: false }
+      if (renamed) e.renamedFrom = origKey
       const a = toAmount(ing, factor)
       if (a) e.amounts.push(a)
       else e.anyUnmeasured = true
-      e.recipes.add(recipe.title)
+      e.recipes.set(recipe.id, recipe.title)
       map.set(key, e)
     }
   }
@@ -131,11 +165,15 @@ export function buildList(meals: PlannedMeal[]): ShopItem[] {
       amounts: parts.filter(Boolean).join(' + '),
       aisle: aisleFor(e.name),
       staple: STAPLES.test(key),
-      recipes: [...e.recipes],
+      recipes: [...e.recipes].map(([id, title]) => ({ id, title })),
+      renamedFrom: e.renamedFrom,
     })
   }
-  return items.sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name))
+  items.sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name))
+  return { items, hidden: [...hidden.values()] }
 }
+
+export const buildList = (meals: PlannedMeal[], rules?: ListRules) => shoppingList(meals, rules).items
 
 /** Plain text you can paste into a notes app or a store app's list */
 export function listAsText(items: ShopItem[], store: Store): string {

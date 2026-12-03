@@ -10,6 +10,7 @@ import Login from './pages/Login'
 import AddRecipe from './pages/AddRecipe'
 import Plan from './pages/Plan'
 import Shop from './pages/Shop'
+import Cook from './pages/Cook'
 
 const NAV = [
   { to: '/', icon: 'book', label: 'Recipes', end: true },
@@ -23,6 +24,10 @@ export default function App() {
   const loc = useLocation()
   if (session === undefined) return <div className="splash"><img src="/icon.svg" alt="" width={56} /></div>
   if (!isDemo && !session) return <Login />
+
+  // Cooking mode takes over the whole screen
+  if (/^\/recipes\/[^/]+\/cook$/.test(loc.pathname))
+    return <Routes><Route path="/recipes/:id/cook" element={<Cook />} /></Routes>
 
   // Full-screen pages hide the bottom bar on phones
   const immersive = /^\/(recipes\/.+|add)/.test(loc.pathname)

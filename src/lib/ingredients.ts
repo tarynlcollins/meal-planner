@@ -257,7 +257,7 @@ export function displayIngredient(i: Ingredient, factor = 1): { amount: string; 
   let amount = formatQty(i.qty * factor)
   if (i.qtyMax !== undefined) amount += `–${formatQty(i.qtyMax * factor)}`
   const plural = (i.qtyMax ?? i.qty) * factor > 1
-  if (i.unit) amount += ` ${unitLabel(i.unit, plural)}`
+  if (i.unit && i.unit !== 'unit') amount += ` ${unitLabel(i.unit, plural)}`
   const text = i.name + (i.note ? `, ${i.note}` : '')
   return { amount, text }
 }

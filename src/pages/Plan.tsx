@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { Photo } from '../components/Photo'
@@ -14,7 +15,13 @@ export default function Plan() {
   const [start, setStart] = usePlanStart()
   const days = weekDays(start)
   const { recipes } = useRecipes()
-  const { entries, recentIds, error, add, replace, remove } = usePlan(start)
+  const { entries, recentIds, error, add, replace, moveTo, remove } = usePlan(start)
+  const [dragging, setDragging] = useState<PlanEntry | null>(null)
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    // on a phone: press and hold briefly, then drag (so normal scrolling still works)
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+  )
   const [picking, setPicking] = useState<{ day: string; entry?: PlanEntry } | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -41,6 +48,18 @@ export default function Plan() {
     const r = pickDinner(recipes, e.day, current ? [...others, current] : others, recentIds)
     if (r) await replace(e, r.id)
   }
+
+  function onDragStart(ev: DragStartEvent) {
+    setDragging((entries ?? []).find((x) => x.id === ev.active.id) ?? null)
+    navigator.vibrate?.(15)
+  }
+  function onDragEnd(ev: DragEndEvent) {
+    setDragging(null)
+    const e = (entries ?? []).find((x) => x.id === ev.active.id)
+    const day = ev.over?.id as string | undefined
+    if (e && day && day !== e.day) moveTo(e, day, byDay.get(day))
+  }
+  const dragRecipe = dragging && byId.get(dragging.recipeId)
 
   const empties = days.filter((d) => !byDay.has(d)).length
   const isThisWeek = start === today()
@@ -69,13 +88,14 @@ export default function Plan() {
       </div>
       {error && <p className="error">Couldn’t load your plan: {error}</p>}
 
+      <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
       <ol className="days">
         {days.map((day) => {
           const e = byDay.get(day)
           const r = e && byId.get(e.recipeId)
           const t = r && totalTime(r)
           return (
-            <li key={day} className={`day ${day === today() ? 'is-today' : ''}`}>
+            <DayRow key={day} day={day} className={`day ${day === today() ? 'is-today' : ''}`}>
               <div className="day-label">
                 <strong>{fmt(day, { weekday: 'short' })}</strong>
                 <span>{fmt(day, { month: 'short', day: 'numeric' })}</span>
@@ -83,8 +103,8 @@ export default function Plan() {
               {entries === null ? (
                 <div className="day-meal skeleton" />
               ) : e && r ? (
-                <div className="day-meal">
-                  <Link to={`/recipes/${r.id}`} className="day-recipe">
+                <Meal entry={e}>
+                  <Link to={`/recipes/${r.id}`} className="day-recipe" draggable={false}>
                     <div className="day-thumb"><Photo src={r.photoUrl} title={r.title} /></div>
                     <div className="day-text">
                       <strong>{r.title}</strong>
@@ -96,7 +116,7 @@ export default function Plan() {
                     <button className="icon-btn big" onClick={() => setPicking({ day, entry: e })} aria-label="Choose a recipe" title="Choose"><Icon name="edit" size={18} /></button>
                     <button className="icon-btn big" onClick={() => remove(e)} aria-label="Clear this night" title="Clear"><Icon name="x" size={18} /></button>
                   </div>
-                </div>
+                </Meal>
               ) : (
                 <div className="day-meal empty-day">
                   <span>Nothing planned</span>
@@ -114,11 +134,22 @@ export default function Plan() {
                   </div>
                 </div>
               )}
-            </li>
+            </DayRow>
           )
         })}
       </ol>
-      <p className="muted plan-tip">Tap <Icon name="shuffle" size={13} /> to swap a night for something different. Basil leaves out anything you’ve had in the last two weeks and mixes up the proteins.</p>
+      <DragOverlay dropAnimation={null}>
+        {dragRecipe ? (
+          <div className="day-meal drag-ghost">
+            <div className="day-recipe">
+              <div className="day-thumb"><Photo src={dragRecipe.photoUrl} title={dragRecipe.title} /></div>
+              <div className="day-text"><strong>{dragRecipe.title}</strong></div>
+            </div>
+          </div>
+        ) : null}
+      </DragOverlay>
+      </DndContext>
+      <p className="muted plan-tip">Drag a dinner to another night to move it (on your phone, press and hold first). Tap <Icon name="shuffle" size={13} /> to swap a night for something different. Basil leaves out anything you’ve had in the last two weeks and mixes up the proteins.</p>
 
       {picking && (
         <RecipePicker
@@ -131,6 +162,20 @@ export default function Plan() {
           }}
         />
       )}
+    </div>
+  )
+}
+
+function DayRow({ day, className, children }: { day: string; className: string; children: ReactNode }) {
+  const { setNodeRef, isOver, active } = useDroppable({ id: day })
+  return <li ref={setNodeRef} className={`${className}${active ? ' drop-ready' : ''}${isOver ? ' drop-over' : ''}`}>{children}</li>
+}
+
+function Meal({ entry, children }: { entry: PlanEntry; children: ReactNode }) {
+  const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: entry.id })
+  return (
+    <div ref={setNodeRef} {...listeners} {...attributes} role="group" aria-roledescription="draggable dinner" className={`day-meal draggable${isDragging ? ' is-dragging' : ''}`}>
+      {children}
     </div>
   )
 }

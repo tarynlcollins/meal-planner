@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { Photo } from '../components/Photo'
 import { displayIngredient } from '../lib/ingredients'
+import { annotateStep } from '../lib/cookText'
 import { useRecipe, useRecipeActions } from '../lib/useRecipes'
 import { COURSES, formatMinutes, totalTime, type Ingredient, type Nutrition, type Step } from '../lib/types'
 
@@ -85,6 +86,12 @@ export default function RecipeView() {
           </div>
         </div>
 
+        {recipe.steps.length > 0 && (
+          <Link className="btn btn-primary cook-btn" to={`/recipes/${recipe.id}/cook${current && current !== base ? `?servings=${current}` : ''}`}>
+            <Icon name="chef" size={18} /> Start cooking
+          </Link>
+        )}
+
         <div className="seg show-mobile-flex">
           <button className={tab === 'ingredients' ? 'on' : ''} onClick={() => setTab('ingredients')}>Ingredients</button>
           <button className={tab === 'steps' ? 'on' : ''} onClick={() => setTab('steps')}>Steps</button>
@@ -108,7 +115,7 @@ export default function RecipeView() {
             <Grouped items={recipe.steps} ordered render={(s: Step, n: number) => (
               <li key={s.id} className="step">
                 <span className="num">{n + 1}</span>
-                <p>{s.text}</p>
+                <p>{annotateStep(s.text, recipe.ingredients, factor).map((p, j) => (p.amount ? <b key={j} className="step-amt">{p.text}</b> : <span key={j}>{p.text}</span>))}</p>
               </li>
             )} />
           </section>

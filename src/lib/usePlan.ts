@@ -64,9 +64,18 @@ export function usePlan(start: string) {
     setEntries((p) => p?.map((x) => (x.id === entry.id ? next : x)) ?? null)
     await planRepo.update(next)
   }
+  /** Move a meal to another day; if that day already has one, the two trade places. */
+  const moveTo = async (entry: PlanEntry, day: string, other?: PlanEntry) => {
+    if (entry.day === day) return
+    const a = { ...entry, day }
+    const b = other ? { ...other, day: entry.day } : null
+    setEntries((p) => p?.map((x) => (x.id === a.id ? a : b && x.id === b.id ? b : x)) ?? null)
+    await planRepo.update(a)
+    if (b) await planRepo.update(b)
+  }
   const remove = async (entry: PlanEntry) => {
     setEntries((p) => p?.filter((x) => x.id !== entry.id) ?? null)
     await planRepo.remove(entry.id)
   }
-  return { entries, recentIds, error, add, replace, remove, setServings, reload: load }
+  return { entries, recentIds, error, add, replace, moveTo, remove, setServings, reload: load }
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { addDays, parseDay, planRepo } from '../lib/planRepo'
-import { aisleFor, AISLES, buildList, listAsText, normalizeName, STORES, type ShopItem, type Store } from '../lib/shopping'
+import { aisleFor, AISLES, listAsText, normalizeName, shoppingList, STORES, type HiddenItem, type ListRules, type ShopItem, type Store } from '../lib/shopping'
 import { usePlan, usePlanStart } from '../lib/usePlan'
 import { useRecipes } from '../lib/useRecipes'
 
@@ -37,18 +37,49 @@ export default function Shop() {
   const [newItem, setNewItem] = useState('')
   const [copied, setCopied] = useState(false)
   const [showDone, setShowDone] = useState(false)
+  const [rules, setRules] = useKv<ListRules>('listRules', {})
+  const [editing, setEditing] = useState<ShopItem | null>(null)
+  const [showHidden, setShowHidden] = useState(false)
 
-  const items: ShopItem[] = useMemo(() => {
-    if (!recipes || !entries) return []
+  const { items, hidden } = useMemo((): { items: ShopItem[]; hidden: HiddenItem[] } => {
+    if (!recipes || !entries) return { items: [], hidden: [] }
     const byId = new Map(recipes.map((r) => [r.id, r]))
     const meals = entries.flatMap((e) => {
       const r = byId.get(e.recipeId)
       return r ? [{ recipe: r, servings: e.servings }] : []
     })
-    const built = buildList(meals)
+    const built = shoppingList(meals, rules)
     const custom: ShopItem[] = extras.map((x) => ({ key: x.key, name: x.name, amounts: '', aisle: aisleFor(x.name), staple: false, recipes: [], custom: true }))
-    return [...built, ...custom].sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name))
-  }, [recipes, entries, extras])
+    return {
+      items: [...built.items, ...custom].sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name)),
+      hidden: built.hidden,
+    }
+  }, [recipes, entries, extras, rules])
+
+  function rename(i: ShopItem, to: string) {
+    const from = i.renamedFrom ?? i.key
+    const renames = { ...rules.renames }
+    if (!to.trim() || normalizeName(to) === from) delete renames[from]
+    else renames[from] = to.trim()
+    // keep the store choice with the new name
+    const newKey = to.trim() ? normalizeName(to) : from
+    if (prefs[i.key] && !prefs[newKey]) setPrefs({ ...prefs, [newKey]: prefs[i.key] })
+    setRules({ ...rules, renames })
+  }
+  function skipFor(i: ShopItem, recipeId: string) {
+    const key = i.renamedFrom ?? i.key
+    const list = rules.skips?.[recipeId] ?? []
+    setRules({ ...rules, skips: { ...rules.skips, [recipeId]: [...new Set([...list, key])] } })
+  }
+  function neverList(i: ShopItem) {
+    setRules({ ...rules, never: [...new Set([...(rules.never ?? []), i.key])] })
+  }
+  function unhide(h: HiddenItem) {
+    if (h.recipe) {
+      const list = (rules.skips?.[h.recipe.id] ?? []).filter((k) => k !== h.key)
+      setRules({ ...rules, skips: { ...rules.skips, [h.recipe.id]: list } })
+    } else setRules({ ...rules, never: (rules.never ?? []).filter((k) => k !== h.key) })
+  }
 
   const storeOf = (i: ShopItem): Store => prefs[i.key] ?? 'Albertsons'
   const inStore = items.filter((i) => storeOf(i) === store)
@@ -122,12 +153,12 @@ export default function Shop() {
         <div className="day-meal skeleton" />
       ) : (
         <>
-          <Aisles items={toBuy} checked={checkedSet} onToggle={toggle} onMove={move} onRemove={removeExtra} store={store} />
+          <Aisles items={toBuy} checked={checkedSet} onToggle={toggle} onMove={move} onRemove={removeExtra} onEdit={setEditing} store={store} />
           {toBuy.length === 0 && <p className="muted center-text">Nothing left to buy at {store}. 🎉</p>}
           {pantry.length > 0 && (
             <section className="aisle pantry">
               <h3>Check your pantry</h3>
-              <ItemList items={pantry} checked={checkedSet} onToggle={toggle} onMove={move} onRemove={removeExtra} store={store} />
+              <ItemList items={pantry} checked={checkedSet} onToggle={toggle} onMove={move} onRemove={removeExtra} onEdit={setEditing} store={store} />
             </section>
           )}
           {done.length > 0 && (
@@ -135,17 +166,75 @@ export default function Shop() {
               <button className="done-toggle" onClick={() => setShowDone(!showDone)}>
                 {showDone ? 'Hide' : 'Show'} {done.length} checked off
               </button>
-              {showDone && <ItemList items={done} checked={checkedSet} onToggle={toggle} onMove={move} onRemove={removeExtra} store={store} />}
+              {showDone && <ItemList items={done} checked={checkedSet} onToggle={toggle} onMove={move} onRemove={removeExtra} onEdit={setEditing} store={store} />}
             </section>
           )}
-          <p className="muted plan-tip">Tap <b>→ {store === 'Albertsons' ? 'Costco' : 'Albertsons'}</b> on an item to move it. Basil remembers where you buy it next time.</p>
+          {hidden.length > 0 && (
+            <section className="aisle">
+              <button className="done-toggle" onClick={() => setShowHidden(!showHidden)}>
+                {showHidden ? 'Hide' : 'Show'} {hidden.length} left off
+              </button>
+              {showHidden && (
+                <ul className="items">
+                  {hidden.map((h) => (
+                    <li key={(h.recipe?.id ?? '') + h.key}>
+                      <div className="item-text">
+                        <strong>{h.name}</strong>
+                        <span>{h.recipe ? `Left off for ${h.recipe.title}` : 'Never on my list'}</span>
+                      </div>
+                      <button className="move-btn" onClick={() => unhide(h)}>Put back</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+          <p className="muted plan-tip">Tap <b>→ {store === 'Albertsons' ? 'Costco' : 'Albertsons'}</b> on an item to move it. Basil remembers where you buy it next time. Tap the pencil to rename an item or leave it off. Your recipes stay the same.</p>
         </>
+      )}
+      {editing && (
+        <EditItem
+          item={editing}
+          onClose={() => setEditing(null)}
+          onRename={(to) => { rename(editing, to); setEditing(null) }}
+          onSkip={(id) => { skipFor(editing, id); setEditing(null) }}
+          onNever={() => { neverList(editing); setEditing(null) }}
+        />
       )}
     </div>
   )
 }
 
-type ListProps = { items: ShopItem[]; checked: Set<string>; onToggle: (i: ShopItem) => void; onMove: (i: ShopItem) => void; onRemove: (i: ShopItem) => void; store: Store }
+function EditItem({ item, onClose, onRename, onSkip, onNever }: { item: ShopItem; onClose: () => void; onRename: (to: string) => void; onSkip: (recipeId: string) => void; onNever: () => void }) {
+  const [name, setName] = useState(item.name)
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="picker edit-item" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Change ${item.name}`}>
+        <div className="picker-head">
+          <h2>{item.name}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" size={18} /></button>
+        </div>
+        {item.renamedFrom && <p className="muted">The recipe calls it “{item.renamedFrom}”.</p>}
+        <form className="add-item" onSubmit={(e) => { e.preventDefault(); onRename(name) }}>
+          <input value={name} onChange={(e) => setName(e.target.value)} aria-label="Call it" autoFocus />
+          <button className="btn btn-primary" disabled={!name.trim()}>Rename</button>
+        </form>
+        <p className="muted small">Renames it on every shopping list from now on, e.g. “red pepper crema” → “Sour cream”. Your recipe isn’t changed.</p>
+        {item.recipes.length > 0 && (
+          <div className="leave-off">
+            <h3>Leave it off the list</h3>
+            {item.recipes.map((r) => (
+              <button key={r.id} className="btn" onClick={() => onSkip(r.id)}>For {r.title}</button>
+            ))}
+            <button className="btn" onClick={onNever}>Always, for every recipe</button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+type ListProps = { items: ShopItem[]; checked: Set<string>; onToggle: (i: ShopItem) => void; onMove: (i: ShopItem) => void; onRemove: (i: ShopItem) => void; onEdit: (i: ShopItem) => void; store: Store }
 
 function Aisles(props: ListProps) {
   const groups = AISLES.map((a) => [a, props.items.filter((i) => i.aisle === a)] as const).filter(([, l]) => l.length)
@@ -161,7 +250,7 @@ function Aisles(props: ListProps) {
   )
 }
 
-function ItemList({ items, checked, onToggle, onMove, onRemove, store }: ListProps) {
+function ItemList({ items, checked, onToggle, onMove, onRemove, onEdit, store }: ListProps) {
   const other = store === 'Albertsons' ? 'Costco' : 'Albertsons'
   return (
     <ul className="items">
@@ -171,10 +260,12 @@ function ItemList({ items, checked, onToggle, onMove, onRemove, store }: ListPro
             {checked.has(i.key) && <Icon name="check" size={16} />}
           </button>
           <div className="item-text" onClick={() => onToggle(i)}>
-            <strong>{i.name}</strong>
-            <span>{[i.amounts, i.recipes.length > 1 ? `${i.recipes.length} recipes` : i.recipes[0]].filter(Boolean).join(' · ')}</span>
+            <strong>{i.amounts && <span className="item-amt">{i.amounts}</span>}{i.name}</strong>
+            {i.recipes.length > 0 && <span>{i.recipes.length > 1 ? `${i.recipes.length} recipes` : i.recipes[0].title}</span>}
           </div>
-          {i.custom && <button className="icon-btn" onClick={() => onRemove(i)} aria-label="Remove"><Icon name="x" size={14} /></button>}
+          {i.custom
+            ? <button className="icon-btn" onClick={() => onRemove(i)} aria-label="Remove"><Icon name="x" size={14} /></button>
+            : <button className="icon-btn" onClick={() => onEdit(i)} aria-label={`Rename or leave off ${i.name}`}><Icon name="edit" size={15} /></button>}
           <button className="move-btn" onClick={() => onMove(i)}>→ {other}</button>
         </li>
       ))}
