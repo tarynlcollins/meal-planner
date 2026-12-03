@@ -5,7 +5,7 @@ import { RecipeCard } from '../components/RecipeCard'
 import { useRecipeActions, useRecipes } from '../lib/useRecipes'
 import { COURSES, type Course } from '../lib/types'
 
-type Filter = 'all' | 'favorites' | Course
+type Filter = 'all' | 'favorites' | 'totry' | Course
 
 function greeting() {
   const h = new Date().getHours()
@@ -18,14 +18,16 @@ export default function Library() {
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
 
+  const toTryCount = recipes?.filter((r) => r.toTry).length ?? 0
   const shownCourses = useMemo(() => COURSES.filter((c) => recipes?.some((r) => r.course === c.id)), [recipes])
 
   const list = useMemo(() => {
     if (!recipes) return []
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
     return recipes.filter((r) => {
+      if ((filter === 'totry') !== !!r.toTry) return false
       if (filter === 'favorites' && !r.favorite) return false
-      if (filter !== 'all' && filter !== 'favorites' && r.course !== filter) return false
+      if (filter !== 'all' && filter !== 'favorites' && filter !== 'totry' && r.course !== filter) return false
       if (!words.length) return true
       const hay = [r.title, r.cuisine, ...r.tags, ...r.ingredients.map((i) => i.name)].join(' ').toLowerCase()
       return words.every((w) => hay.includes(w))
@@ -58,6 +60,9 @@ export default function Library() {
         <Chip on={filter === 'all'} onClick={() => setFilter('all')}>All</Chip>
         <Chip on={filter === 'favorites'} onClick={() => setFilter('favorites')}>
           <Icon name="heart" size={14} fill={filter === 'favorites'} /> Favorites
+        </Chip>
+        <Chip on={filter === 'totry'} onClick={() => setFilter('totry')}>
+          <Icon name="sparkle" size={14} /> To try{toTryCount ? ` (${toTryCount})` : ''}
         </Chip>
         {shownCourses.map((c) => (
           <Chip key={c.id} on={filter === c.id} onClick={() => setFilter(c.id)}>{c.label}</Chip>

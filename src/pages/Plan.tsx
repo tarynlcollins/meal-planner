@@ -107,7 +107,7 @@ export default function Plan() {
                   <Link to={`/recipes/${r.id}`} className="day-recipe" draggable={false}>
                     <div className="day-thumb"><Photo src={r.photoUrl} title={r.title} /></div>
                     <div className="day-text">
-                      <strong>{r.title}</strong>
+                      <strong>{r.toTry && <span className="try-badge">New</span>}{r.title}</strong>
                       {t ? <span><Icon name="clock" size={13} /> {formatMinutes(t)}</span> : null}
                     </div>
                   </Link>

@@ -64,7 +64,7 @@ export default function Discover() {
     try {
       const draft = await fetchRecipeFromUrl(idea.url)
       draft.photoUrl = await keepPhoto(draft.photoUrl ?? idea.image)
-      const saved = await save(draft)
+      const saved = await save({ ...draft, toTry: true })
       setSaving((s) => ({ ...s, [idea.url]: { status: 'saved', id: saved.id } }))
     } catch (e) {
       const err = e instanceof ImportError ? e : new ImportError('Something went wrong. Please try again.')
@@ -169,10 +169,10 @@ function IdeaCard({ idea, state, onSave, onHide }: { idea: Idea; state?: SaveSta
       </a>
       <div className="idea-actions">
         {state?.status === 'saved' ? (
-          <Link className="btn btn-primary idea-save" to={`/recipes/${state.id}?imported=1`}><Icon name="check" size={16} /> Saved</Link>
+          <Link className="btn btn-primary idea-save" to={`/recipes/${state.id}?imported=1`}><Icon name="check" size={16} /> In To try</Link>
         ) : (
           <button className="btn btn-primary idea-save" onClick={onSave} disabled={state?.status === 'saving'}>
-            <Icon name="plus" size={16} /> {state?.status === 'saving' ? 'Saving…' : 'Save'}
+            <Icon name="plus" size={16} /> {state?.status === 'saving' ? 'Saving…' : 'To try'}
           </button>
         )}
         <button className="icon-btn" onClick={onHide} aria-label="Not for me" title="Not for me"><Icon name="x" size={16} /></button>

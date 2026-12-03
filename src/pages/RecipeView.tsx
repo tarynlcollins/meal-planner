@@ -11,7 +11,7 @@ import { COURSES, formatMinutes, totalTime, type Ingredient, type Nutrition, typ
 export default function RecipeView() {
   const { id } = useParams()
   const recipe = useRecipe(id)
-  const { patch } = useRecipeActions()
+  const { patch, remove } = useRecipeActions()
   const nav = useNavigate()
   const [servings, setServings] = useState<number | null>(null)
   const [tab, setTab] = useState<'ingredients' | 'steps'>('ingredients')
@@ -72,6 +72,15 @@ export default function RecipeView() {
           <p className="imported-note">
             <Icon name="sparkle" size={16} /> Imported! Give it a quick look, and tap <Icon name="edit" size={14} /> if anything needs fixing.
           </p>
+        )}
+        {recipe.toTry && (
+          <div className="try-note">
+            <span><Icon name="sparkle" size={16} /> <b>To try.</b> Basil will plan one new recipe a week. Once you cook it and like it, it moves into your recipes.</span>
+            <div>
+              <button className="btn" onClick={() => patch(recipe, { toTry: false })}>Keep it now</button>
+              <button className="btn" onClick={async () => { if (confirm('Remove this recipe from Basil?')) { await remove(recipe.id); nav('/') } }}>Not for me</button>
+            </div>
+          </div>
         )}
         <h1>{recipe.title}</h1>
         {recipe.description && <p className="lede">{recipe.description}</p>}

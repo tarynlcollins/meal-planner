@@ -75,6 +75,8 @@ export interface Recipe {
   /** 0 = not rated, 1–5 stars */
   rating: number
   favorite: boolean
+  /** saved from Discover and not cooked yet; lives in the To try list, one gets planned each week */
+  toTry?: boolean
   notes?: string
   nutrition?: Nutrition
   ingredients: Ingredient[]

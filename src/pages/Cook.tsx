@@ -95,7 +95,9 @@ function Cooking({ recipe }: { recipe: Recipe }) {
   const startOver = () => setProgress({ steps: [], ings: [] })
 
   async function markCooked() {
-    await patch(recipe, { timesCooked: (recipe.timesCooked ?? 0) + 1, lastCookedAt: new Date().toISOString() })
+    // a "to try" recipe that went well moves into her recipes
+    const keep = recipe.toTry && (!recipe.rating || recipe.rating >= 3)
+    await patch(recipe, { timesCooked: (recipe.timesCooked ?? 0) + 1, lastCookedAt: new Date().toISOString(), ...(keep ? { toTry: false } : {}) })
     try { localStorage.removeItem(storeKey(recipe.id)) } catch {}
     setFinished(true)
   }

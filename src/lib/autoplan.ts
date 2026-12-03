@@ -29,7 +29,7 @@ export function proteinOf(r: Recipe): string {
 /** Recipes that make sense for dinner */
 export function dinnerCandidates(recipes: Recipe[]): Recipe[] {
   return recipes.filter(
-    (r) => r.ingredients.length > 0 && !['breakfast', 'dessert', 'snack', 'drink', 'side'].includes(r.course ?? '') && !r.tags.includes('delete?'),
+    (r) => !r.toTry && r.ingredients.length > 0 && !['breakfast', 'dessert', 'snack', 'drink', 'side'].includes(r.course ?? '') && !r.tags.includes('delete?'),
   )
 }
 
@@ -72,10 +72,29 @@ export function pickDinner(
   return pool.filter((r) => !chosen.some((c) => c.id === r.id))[0] ?? pool[Math.floor(rand() * pool.length)]
 }
 
+/** The new recipe to try this week: the one waiting longest, on the least busy night. */
+export function pickToTry(recipes: Recipe[], days: string[], chosen: Recipe[]): { day: string; recipe: Recipe } | undefined {
+  if (!days.length || chosen.some((r) => r.toTry)) return
+  const waiting = recipes
+    .filter((r) => r.toTry && r.ingredients.length > 0 && !chosen.some((c) => c.id === r.id))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const recipe = waiting[0]
+  if (!recipe) return
+  // new recipes take more attention, so put it on a weekend night when there is one
+  const day = days.find((d) => [0, 6].includes(parseDay(d).getDay())) ?? days[0]
+  return { day, recipe }
+}
+
 export function planDays(recipes: Recipe[], days: string[], alreadyChosen: Recipe[], recentIds: Set<string>, rand: () => number = Math.random) {
   const chosen = [...alreadyChosen]
   const out: { day: string; recipe: Recipe }[] = []
+  const tryOne = pickToTry(recipes, days, chosen)
+  if (tryOne) {
+    chosen.push(tryOne.recipe)
+    out.push(tryOne)
+  }
   for (const day of days) {
+    if (tryOne?.day === day) continue
     const r = pickDinner(recipes, day, chosen, recentIds, rand)
     if (!r) break
     chosen.push(r)

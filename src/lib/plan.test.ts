@@ -76,4 +76,14 @@ describe('auto plan', () => {
     const out = planDays(recipes, ['2026-12-12'], [], new Set(recipes.filter((r) => r.title !== 'Salmon Bowl').map((r) => r.id)))
     expect(out[0].recipe.title).toBe('Salmon Bowl')
   })
+  it('adds exactly one To try recipe a week, on the weekend', () => {
+    const withTry = [...recipes, R('New Gnocchi', '1 lb gnocchi', { toTry: true, createdAt: '2026-12-01' }), R('New Soup', '1 qt broth', { toTry: true, createdAt: '2026-12-02' })]
+    const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13']
+    const out = planDays(withTry, days, [], new Set())
+    const tries = out.filter((o) => o.recipe.toTry)
+    expect(tries.map((o) => [o.recipe.title, o.day])).toEqual([['New Gnocchi', '2026-12-12']])
+    expect(out).toHaveLength(7)
+    // already has one this week: no second
+    expect(planDays(withTry, ['2026-12-13'], [withTry[8]], new Set()).some((o) => o.recipe.toTry)).toBe(false)
+  })
 })
