@@ -3,7 +3,7 @@ import type { RecipeDraft } from './types'
 import { repo } from './repo'
 import { findRecipeData, recipeFromSchema } from './schemaRecipe'
 
-async function authHeaders(): Promise<Record<string, string>> {
+export async function authHeaders(): Promise<Record<string, string>> {
   const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } }
   return data.session ? { authorization: `Bearer ${data.session.access_token}` } : {}
 }

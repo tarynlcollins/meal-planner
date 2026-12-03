@@ -5,12 +5,12 @@ import { isDemo, supabase } from './lib/supabase'
 import Library from './pages/Library'
 import RecipeView from './pages/RecipeView'
 import RecipeEdit from './pages/RecipeEdit'
-import ComingSoon from './pages/ComingSoon'
 import Login from './pages/Login'
 import AddRecipe from './pages/AddRecipe'
 import Plan from './pages/Plan'
 import Shop from './pages/Shop'
 import Cook from './pages/Cook'
+import Discover from './pages/Discover'
 
 const NAV = [
   { to: '/', icon: 'book', label: 'Recipes', end: true },
@@ -61,7 +61,7 @@ export default function App() {
           <Route path="/recipes/:id/edit" element={<RecipeEdit />} />
           <Route path="/plan" element={<Plan />} />
           <Route path="/shop" element={<Shop />} />
-          <Route path="/discover" element={<ComingSoon emoji="✨" title="Discover" text="New recipe ideas picked from what you love to cook." />} />
+          <Route path="/discover" element={<Discover />} />
           <Route path="*" element={<Library />} />
         </Routes>
       </main>

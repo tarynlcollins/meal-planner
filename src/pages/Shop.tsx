@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
+import { useKv } from '../lib/useKv'
 import { addDays, parseDay, planRepo, today } from '../lib/planRepo'
 import { aisleFor, AISLES, listAsText, normalizeName, shoppingList, STORES, type HiddenItem, type ListRules, type ShopItem, type Store } from '../lib/shopping'
 import { usePlan, usePlanStart } from '../lib/usePlan'
@@ -8,24 +9,6 @@ import { useRecipeActions, useRecipes } from '../lib/useRecipes'
 import type { Recipe } from '../lib/types'
 
 type Extra = { key: string; name: string }
-
-/** Small helper: a value kept in the database (kv table), loaded once. */
-function useKv<T>(key: string, initial: T): [T, (v: T) => void, boolean] {
-  const [value, setValue] = useState<T>(initial)
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    setReady(false)
-    planRepo.getKv<T>(key).then((v) => {
-      setValue(v ?? initial)
-      setReady(true)
-    }).catch(() => setReady(true))
-  }, [key])
-  const save = (v: T) => {
-    setValue(v)
-    planRepo.setKv(key, v).catch(() => {})
-  }
-  return [value, save, ready]
-}
 
 export default function Shop() {
   const [start] = usePlanStart()
