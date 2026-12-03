@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { Recipe } from '../lib/types'
 import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { RecipeCard } from '../components/RecipeCard'
@@ -14,7 +15,17 @@ function greeting() {
 
 export default function Library() {
   const { recipes, error } = useRecipes()
-  const { patch } = useRecipeActions()
+  const { patch, remove, save } = useRecipeActions()
+  const [removed, setRemoved] = useState<Recipe | null>(null)
+  useEffect(() => {
+    if (!removed) return
+    const t = setTimeout(() => setRemoved(null), 6000)
+    return () => clearTimeout(t)
+  }, [removed])
+  const removeToTry = async (r: Recipe) => {
+    setRemoved(r)
+    await remove(r.id)
+  }
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
 
@@ -78,7 +89,7 @@ export default function Library() {
           <p className="count">{list.length} {list.length === 1 ? 'recipe' : 'recipes'}</p>
           <div className="grid">
             {list.map((r) => (
-              <RecipeCard key={r.id} recipe={r} onToggleFavorite={(x) => patch(x, { favorite: !x.favorite })} />
+              <RecipeCard key={r.id} recipe={r} onToggleFavorite={(x) => patch(x, { favorite: !x.favorite })} onRemove={r.toTry ? removeToTry : undefined} />
             ))}
           </div>
         </>
@@ -94,6 +105,12 @@ export default function Library() {
       <Link to="/add" className="fab show-mobile" aria-label="Add recipe">
         <Icon name="plus" size={26} />
       </Link>
+      {removed && (
+        <div className="toast" role="status">
+          <span><Icon name="check" size={16} /> Removed {removed.title}</span>
+          <button onClick={async () => { const { id, createdAt, updatedAt, ...draft } = removed; setRemoved(null); await save(draft) }}>Undo</button>
+        </div>
+      )}
     </div>
   )
 }

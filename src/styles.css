@@ -581,3 +581,4 @@ details.clipper[open] summary { margin-bottom: 10px; }
   .swipe-help { padding-bottom: 100px; }
 }
 .swipe-btn:disabled { opacity: .35; }
+.heart.card-remove { right: auto; left: 10px; color: var(--ink-2); }

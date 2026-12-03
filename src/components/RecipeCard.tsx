@@ -4,12 +4,24 @@ import { formatMinutes, totalTime } from '../lib/types'
 import { Icon } from './Icon'
 import { Photo } from './Photo'
 
-export function RecipeCard({ recipe, onToggleFavorite }: { recipe: Recipe; onToggleFavorite: (r: Recipe) => void }) {
+export function RecipeCard({ recipe, onToggleFavorite, onRemove }: { recipe: Recipe; onToggleFavorite: (r: Recipe) => void; onRemove?: (r: Recipe) => void }) {
   const t = totalTime(recipe)
   return (
     <Link to={`/recipes/${recipe.id}`} className="card">
       <div className="card-photo">
         <Photo src={recipe.photoUrl} title={recipe.title} />
+        {onRemove && (
+          <button
+            className="heart card-remove"
+            aria-label={`Remove ${recipe.title}`}
+            onClick={(e) => {
+              e.preventDefault()
+              onRemove(recipe)
+            }}
+          >
+            <Icon name="x" size={18} />
+          </button>
+        )}
         <button
           className={`heart ${recipe.favorite ? 'on' : ''}`}
           aria-label={recipe.favorite ? 'Remove from favorites' : 'Add to favorites'}
