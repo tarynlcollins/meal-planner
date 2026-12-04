@@ -49,6 +49,11 @@ export default function RecipeView() {
             <Icon name="back" />
           </button>
           <div className="hero-actions">
+            {recipe.steps.length > 0 && (
+              <Link className="cook-top" to={`/recipes/${recipe.id}/cook${current && current !== base ? `?servings=${current}` : ''}`}>
+                <Icon name="chef" size={18} /> Start cooking
+              </Link>
+            )}
             <button
               className={`round-btn ${recipe.favorite ? 'heart-on' : ''}`}
               onClick={() => patch(recipe, { favorite: !recipe.favorite })}
@@ -104,11 +109,6 @@ export default function RecipeView() {
         </div>
 
         <div className="recipe-actions">
-          {recipe.steps.length > 0 && (
-            <Link className="btn btn-primary cook-btn" to={`/recipes/${recipe.id}/cook${current && current !== base ? `?servings=${current}` : ''}`}>
-              <Icon name="chef" size={18} /> Start cooking
-            </Link>
-          )}
           <button
             className="btn cook-btn"
             disabled={adding}

@@ -2,9 +2,31 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { annotateStep } from '../lib/cookText'
-import { displayIngredient } from '../lib/ingredients'
+import { displayIngredient, parseIngredient } from '../lib/ingredients'
 import { useRecipe, useRecipeActions } from '../lib/useRecipes'
 import type { Recipe } from '../lib/types'
+
+type Editing = { kind: 'step' | 'ing' | 'notes'; id: string; n?: number; text: string }
+
+function EditSheet({ title, initial, hint, onSave, onDelete, onClose }: { title: string; initial: string; hint?: string; onSave: (t: string) => void; onDelete?: () => void; onClose: () => void }) {
+  const [text, setText] = useState(initial)
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      <div className="picker cook-edit-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Edit ${title}`}>
+        <div className="picker-head">
+          <h2>{title}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" size={18} /></button>
+        </div>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} autoFocus rows={4} />
+        {hint && <p className="muted small">{hint}</p>}
+        <div className="cook-edit-actions">
+          {onDelete && <button className="btn" onClick={onDelete}><Icon name="trash" size={16} /> Remove</button>}
+          <button className="btn btn-primary" onClick={() => onSave(text)}>Save</button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 type Progress = { steps: string[]; ings: string[] }
 const storeKey = (id: string) => `basil.cook.${id}`
@@ -64,7 +86,7 @@ function Cooking({ recipe }: { recipe: Recipe }) {
   const [progress, setProgress] = useState<Progress>(() => loadProgress(recipe.id))
   const [leaving, setLeaving] = useState<string | null>(null)
   const [panel, setPanel] = useState<'steps' | 'ingredients'>('steps')
-  const [hintClosed, setHintClosed] = useState(false)
+  const [editing, setEditing] = useState<Editing | null>(null)
   const [finished, setFinished] = useState(false)
   useEffect(() => {
     try { localStorage.setItem(storeKey(recipe.id), JSON.stringify(progress)) } catch {}
@@ -94,6 +116,23 @@ function Cooking({ recipe }: { recipe: Recipe }) {
     setProgress((p) => ({ ...p, ings: doneIngs.has(iid) ? p.ings.filter((x) => x !== iid) : [...p.ings, iid] }))
   const startOver = () => setProgress({ steps: [], ings: [] })
 
+  // quick fixes while cooking; they change the recipe itself
+  function saveEdit(text: string) {
+    if (!editing) return
+    const t = text.trim()
+    if (editing.kind === 'notes') patch(recipe, { notes: t || undefined })
+    else if (!t) return deleteEdit()
+    else if (editing.kind === 'step') patch(recipe, { steps: recipe.steps.map((s) => (s.id === editing.id ? { ...s, text: t } : s)) })
+    else patch(recipe, { ingredients: recipe.ingredients.map((i) => (i.id === editing.id ? { ...parseIngredient(t, i.section), id: i.id } : i)) })
+    setEditing(null)
+  }
+  function deleteEdit() {
+    if (!editing) return
+    if (editing.kind === 'step') patch(recipe, { steps: recipe.steps.filter((s) => s.id !== editing.id) })
+    if (editing.kind === 'ing') patch(recipe, { ingredients: recipe.ingredients.filter((i) => i.id !== editing.id) })
+    setEditing(null)
+  }
+
   async function markCooked() {
     // a "to try" recipe that went well moves into her recipes
     const keep = recipe.toTry && (!recipe.rating || recipe.rating >= 3)
@@ -114,6 +153,7 @@ function Cooking({ recipe }: { recipe: Recipe }) {
           <button className={panel === 'ingredients' ? 'on' : ''} onClick={() => setPanel('ingredients')}>Ingredients</button>
           <button className={panel === 'steps' ? 'on' : ''} onClick={() => setPanel('steps')}>Steps</button>
         </div>
+        <button className="btn cook-undo" onClick={() => setEditing({ kind: 'notes', id: 'notes', text: recipe.notes ?? '' })}><Icon name="edit" size={16} /> Notes</button>
         {progress.steps.length > 0 && (
           <button className="btn cook-undo" onClick={undo}><Icon name="back" size={16} /> Undo</button>
         )}
@@ -133,6 +173,7 @@ function Cooking({ recipe }: { recipe: Recipe }) {
                     <span className="tick">{doneIngs.has(i.id) && <Icon name="check" size={14} />}</span>
                     <span><b>{d.amount}</b> {d.text}</span>
                   </button>
+                  <button className="cook-edit" onClick={() => setEditing({ kind: 'ing', id: i.id, text: i.raw })} aria-label={`Edit ${i.name}`}><Icon name="edit" size={15} /></button>
                 </li>
               )
             })}
@@ -178,6 +219,7 @@ function Cooking({ recipe }: { recipe: Recipe }) {
                     </span>
                     <span className="tick big-tick"><Icon name="check" size={18} /></span>
                   </button>
+                  <button className="cook-edit step-edit" onClick={() => setEditing({ kind: 'step', id: s.id, n: s.n, text: s.text })} aria-label={`Edit step ${s.n}`}><Icon name="edit" size={15} /> Edit</button>
                 </li>
               ))}
             </ol>
@@ -185,15 +227,15 @@ function Cooking({ recipe }: { recipe: Recipe }) {
         </section>
       </div>
 
-      {!hintClosed && (
-        <div className="rotate-hint" onClick={() => setHintClosed(true)}>
-          <div className="rotate-card">
-            <div className="rotate-phone">📱</div>
-            <strong>Turn your phone sideways</strong>
-            <span>Cooking mode is made for landscape. Tap a step when you finish it.</span>
-            <button className="btn">Keep it upright</button>
-          </div>
-        </div>
+      {editing && (
+        <EditSheet
+          title={editing.kind === 'step' ? `Step ${editing.n}` : editing.kind === 'ing' ? 'Ingredient' : 'My notes'}
+          initial={editing.text}
+          hint={editing.kind === 'ing' ? 'Write it the way you would on a card, e.g. “1/2 tsp smoked paprika”.' : undefined}
+          onClose={() => setEditing(null)}
+          onSave={saveEdit}
+          onDelete={editing.kind === 'notes' ? undefined : deleteEdit}
+        />
       )}
     </div>
   )
