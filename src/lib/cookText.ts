@@ -11,7 +11,7 @@ const DESCRIPTORS = new Set([
   'fresh', 'freshly', 'chopped', 'minced', 'diced', 'sliced', 'large', 'small', 'medium', 'boneless', 'skinless',
   'finely', 'roughly', 'coarsely', 'thinly', 'grated', 'shredded', 'unsalted', 'salted', 'extra-virgin', 'extra', 'virgin',
   'dried', 'frozen', 'raw', 'cooked', 'whole', 'low-sodium', 'reduced-sodium', 'packed', 'lightly', 'softened', 'melted',
-  'cold', 'warm', 'room', 'temperature', 'ripe', 'organic', 'plain', 'crushed', 'peeled', 'trimmed', 'good', 'quality',
+  'cold', 'warm', 'cooking', 'neutral', 'canned', 'jarred', 'store-bought', 'room', 'temperature', 'ripe', 'organic', 'plain', 'crushed', 'peeled', 'trimmed', 'good', 'quality',
   'of', 'cut', 'into', 'pieces', 'about', 'plus', 'more', 'for', 'serving', 'optional', 'or', 'and',
 ])
 const WEAK = new Set(['sauce', 'cheese', 'oil', 'powder', 'juice', 'leaves', 'stock', 'broth', 'paste', 'seeds', 'breasts', 'breast', 'thighs', 'cloves', 'clove', 'can', 'cans', 'fillets', 'zest', 'flakes'])
@@ -46,7 +46,8 @@ const HAS_AMOUNT = /(\d|[¼½¾⅓⅔⅛⅜⅝⅞]|\b(half|halves|remaining|rest
  * Only the first mention of each ingredient per step gets an amount, and only when the step doesn't already give one.
  */
 export function annotateStep(text: string, ingredients: Ingredient[], factor = 1): StepPart[] {
-  const measured = ingredients.filter((i) => i.qty !== undefined && i.name.trim())
+  // every named ingredient counts when deciding if a word is ambiguous ("pepper" vs "bell pepper"), even ones without an amount
+  const measured = ingredients.filter((i) => i.name.trim())
   // phrase → ingredient, dropping phrases that could mean two different ingredients
   const owners = new Map<string, Set<number>>()
   const full = new Map<string, number>()
@@ -57,8 +58,9 @@ export function annotateStep(text: string, ingredients: Ingredient[], factor = 1
   })
   const phrases: { p: string; idx: number }[] = []
   for (const [p, set] of owners) {
-    if (set.size === 1) phrases.push({ p, idx: [...set][0] })
-    else if (full.has(p)) phrases.push({ p, idx: full.get(p)! })
+    const idx = set.size === 1 ? [...set][0] : full.get(p)
+    if (idx === undefined) continue
+    phrases.push({ p, idx })
   }
   phrases.sort((a, b) => b.p.length - a.p.length)
 
@@ -68,6 +70,14 @@ export function annotateStep(text: string, ingredients: Ingredient[], factor = 1
   const lower = text.toLowerCase()
   for (const { p, idx } of phrases) {
     if (used.has(idx)) continue
+    if (measured[idx].qty === undefined) {
+      // a mention of an unmeasured ingredient (e.g. "salt") still claims its words so nothing else grabs them
+      const re0 = new RegExp(`(?<![\\w-])${plural(p).replace(/ /g, '[\\s-]+')}(?![\\w-])`, 'g')
+      let m0: RegExpExecArray | null
+      while ((m0 = re0.exec(lower))) hits.push({ start: m0.index, end: m0.index + m0[0].length, idx: -1 })
+      used.add(idx)
+      continue
+    }
     const re = new RegExp(`(?<![\\w-])${plural(p).replace(/ /g, '[\\s-]+')}(?![\\w-])`, 'g')
     let m: RegExpExecArray | null
     while ((m = re.exec(lower))) {
@@ -82,6 +92,7 @@ export function annotateStep(text: string, ingredients: Ingredient[], factor = 1
       break
     }
   }
+  for (let k = hits.length - 1; k >= 0; k--) if (hits[k].idx < 0) hits.splice(k, 1)
   if (!hits.length) return [{ text }]
   hits.sort((a, b) => a.start - b.start)
 

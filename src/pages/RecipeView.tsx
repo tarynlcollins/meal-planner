@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { addToNextOpenNight, parseDay } from '../lib/planRepo'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
@@ -180,12 +183,11 @@ export default function RecipeView() {
           </section>
           <section className={`col-steps ${tab === 'steps' ? 'tab-on' : ''}`}>
             <h2>Steps</h2>
-            <Grouped items={recipe.steps} ordered render={(s: Step, n: number) => (
-              <li key={s.id} className="step">
-                <span className="num">{n + 1}</span>
-                <p>{annotateStep(s.text, recipe.ingredients, factor).map((p, j) => (p.amount ? <b key={j} className="step-amt">{p.text}</b> : <span key={j}>{p.text}</span>))}</p>
-              </li>
-            )} />
+            <SortableSteps
+              steps={recipe.steps}
+              onReorder={(steps) => patch(recipe, { steps })}
+              render={(s: Step) => annotateStep(s.text, recipe.ingredients, factor).map((p, j) => (p.amount ? <b key={j} className="step-amt">{p.text}</b> : <span key={j}>{p.text}</span>))}
+            />
           </section>
         </div>
 
@@ -224,6 +226,54 @@ function Grouped<T extends { section?: string; id: string }>({ items, render, or
         </div>
       ))}
     </>
+  )
+}
+
+/** Steps you can drag into a new order (by the handle); the new order is saved to the recipe. */
+function SortableSteps({ steps, onReorder, render }: { steps: Step[]; onReorder: (s: Step[]) => void; render: (s: Step) => React.ReactNode }) {
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  function onDragEnd(e: DragEndEvent) {
+    if (!e.over || e.active.id === e.over.id) return
+    const from = steps.findIndex((s) => s.id === e.active.id)
+    const to = steps.findIndex((s) => s.id === e.over!.id)
+    const next = arrayMove(steps, from, to)
+    // a moved step joins the section it lands in
+    const near = next[to - 1] ?? next[to + 1]
+    next[to] = { ...next[to], section: near?.section }
+    navigator.vibrate?.(10)
+    onReorder(next)
+  }
+  return (
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <SortableContext items={steps.map((s) => s.id)} strategy={verticalListSortingStrategy}>
+        <ol className="sortable-steps">
+          {steps.map((s, n) => (
+            <SortableStep key={s.id} step={s} n={n} heading={s.section && s.section !== steps[n - 1]?.section ? s.section : undefined}>
+              {render(s)}
+            </SortableStep>
+          ))}
+        </ol>
+      </SortableContext>
+    </DndContext>
+  )
+}
+
+function SortableStep({ step, n, heading, children }: { step: Step; n: number; heading?: string; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: step.id })
+  return (
+    <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={`step-wrap${isDragging ? ' is-dragging' : ''}`}>
+      {heading && <h3 className="step-section">{heading}</h3>}
+      <div className="step">
+        <span className="num">{n + 1}</span>
+        <p>{children}</p>
+        <button ref={setActivatorNodeRef} className="step-grip" {...attributes} {...listeners} aria-label={`Move step ${n + 1}`} title="Drag to reorder">
+          <Icon name="grip" size={18} />
+        </button>
+      </div>
+    </li>
   )
 }
 

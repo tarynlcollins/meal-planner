@@ -602,3 +602,13 @@ details.clipper[open] summary { margin-bottom: 10px; }
 .ing-text { flex: 1; min-width: 0; }
 .ing-x { flex: none; color: var(--ink-3); width: 28px; height: 28px; margin: -4px -6px -4px 0; border-radius: 50%; display: grid; place-items: center; opacity: .55; }
 .ing-x:hover { opacity: 1; color: #d1495b; background: #fbe9ec; }
+/* drag steps into a new order */
+.sortable-steps { list-style: none; margin: 0; padding: 0; }
+.step-wrap { position: relative; background: var(--surface); border-radius: 14px; }
+.step-wrap.is-dragging { z-index: 5; box-shadow: 0 12px 30px rgba(20,40,28,.18); }
+.step-section { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--green-dark); margin: 14px 0 8px; }
+.step p { flex: 1; min-width: 0; }
+.step-grip { flex: none; width: 34px; height: 34px; margin-top: 0; border-radius: 10px; display: grid; place-items: center; color: var(--ink-3); cursor: grab; touch-action: none; opacity: .6; }
+.step-grip:hover, .step-wrap.is-dragging .step-grip { opacity: 1; background: var(--bg); color: var(--green-dark); }
+.step-grip svg { stroke-width: 3.2; }
+.step-grip { opacity: .8; }

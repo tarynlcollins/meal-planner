@@ -33,6 +33,11 @@ describe('annotateStep', () => {
   it('only the first mention per step, and scales', () => {
     expect(run('Add the cream. Simmer the cream.', 2)).toBe('Add 2 cups cream. Simmer the cream.')
   })
+  it('does not guess when an unmeasured ingredient shares the word', () => {
+    const ing2 = parseIngredientBlock('1 unit bell pepper\nSalt\nPepper\n2 tsp cooking oil')
+    const out = partsToText(annotateStep('Add bell pepper; season with salt and pepper. Cook until cooking through.', ing2))
+    expect(out).toBe('Add 1 bell pepper; season with salt and pepper. Cook until cooking through.')
+  })
   it('marks added amounts', () => {
     const parts = annotateStep('Add the garlic.', ings)
     expect(parts.filter((p) => p.amount).map((p) => p.text)).toEqual(['3 cloves'])
