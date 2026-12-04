@@ -69,7 +69,7 @@ export default function Cook() {
     return (
       <div className="page empty">
         <h2>Recipe not found</h2>
-        <Link className="btn" to="/">Back to recipes</Link>
+        <Link className="btn" to="/recipes">Back to recipes</Link>
       </div>
     )
   return <Cooking recipe={recipe} />

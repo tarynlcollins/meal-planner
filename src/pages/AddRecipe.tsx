@@ -334,7 +334,7 @@ function PlanToEatImport() {
         <div className="empty-emoji">🎉</div>
         <h3>{phase.count} recipes imported</h3>
         {phase.failed.length > 0 && <p className="error">These didn’t make it: {phase.failed.join(', ')}</p>}
-        <Link to="/" className="btn btn-primary">See my recipes</Link>
+        <Link to="/recipes" className="btn btn-primary">See my recipes</Link>
       </section>
     )
 

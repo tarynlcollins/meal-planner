@@ -130,7 +130,7 @@ export default function RecipeEdit() {
     if (!existing) return
     setBusy(true)
     await remove(existing.id)
-    nav('/', { replace: true })
+    nav('/recipes', { replace: true })
   }
 
   if (!isNew && existing === undefined) return <div className="page"><div className="hero skeleton" /></div>

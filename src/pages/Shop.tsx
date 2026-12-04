@@ -135,7 +135,7 @@ export default function Shop() {
           <div className="empty-emoji">🛒</div>
           <h2>No meals planned yet</h2>
           <p>Plan a few dinners and your shopping list builds itself.</p>
-          <Link to="/plan" className="btn btn-primary"><Icon name="sparkle" size={18} /> Plan my week</Link>
+          <Link to="/" className="btn btn-primary"><Icon name="sparkle" size={18} /> Plan my week</Link>
         </div>
       </div>
     )

@@ -1,4 +1,4 @@
-import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { Icon } from './components/Icon'
 import { useSession } from './lib/auth'
 import { isDemo, supabase } from './lib/supabase'
@@ -13,8 +13,8 @@ import Cook from './pages/Cook'
 import Discover from './pages/Discover'
 
 const NAV = [
-  { to: '/', icon: 'book', label: 'Recipes', end: true },
-  { to: '/plan', icon: 'calendar', label: 'Plan' },
+  { to: '/', icon: 'calendar', label: 'Plan', end: true },
+  { to: '/recipes', icon: 'book', label: 'Recipes', end: false },
   { to: '/shop', icon: 'cart', label: 'Shop' },
   { to: '/discover', icon: 'sparkle', label: 'Discover' },
 ]
@@ -54,12 +54,13 @@ export default function App() {
 
       <main>
         <Routes>
-          <Route path="/" element={<Library />} />
+          <Route path="/" element={<Plan />} />
+          <Route path="/recipes" element={<Library />} />
           <Route path="/add" element={<AddRecipe />} />
           <Route path="/recipes/new" element={<RecipeEdit />} />
           <Route path="/recipes/:id" element={<RecipeView />} />
           <Route path="/recipes/:id/edit" element={<RecipeEdit />} />
-          <Route path="/plan" element={<Plan />} />
+          <Route path="/plan" element={<Navigate to="/" replace />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/discover" element={<Discover />} />
           <Route path="*" element={<Library />} />

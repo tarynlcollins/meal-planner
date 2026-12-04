@@ -8,7 +8,7 @@ export function usePlanStart(): [string, (s: string) => void] {
   const [start, setStartState] = useState(() => {
     try {
       const saved = localStorage.getItem(START_KEY)
-      if (saved && saved >= addDays(today(), -6)) return saved
+      if (saved && saved >= addDays(today(), -6) && saved <= today()) return saved
     } catch {
       /* private mode */
     }

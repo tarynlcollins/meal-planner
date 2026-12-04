@@ -30,7 +30,7 @@ export default function RecipeView() {
     return (
       <div className="page empty">
         <h2>Recipe not found</h2>
-        <Link className="btn" to="/">Back to recipes</Link>
+        <Link className="btn" to="/recipes">Back to recipes</Link>
       </div>
     )
 
@@ -45,7 +45,7 @@ export default function RecipeView() {
       <div className="hero">
         <Photo src={recipe.photoUrl} title={recipe.title} />
         <div className="hero-bar">
-          <button className="round-btn" onClick={() => (history.length > 1 ? nav(-1) : nav('/'))} aria-label="Back">
+          <button className="round-btn" onClick={() => (history.length > 1 ? nav(-1) : nav('/recipes'))} aria-label="Back">
             <Icon name="back" />
           </button>
           <div className="hero-actions">
@@ -83,7 +83,7 @@ export default function RecipeView() {
             <span><Icon name="sparkle" size={16} /> <b>To try.</b> Basil will plan one new recipe a week. Once you cook it and like it, it moves into your recipes.</span>
             <div>
               <button className="btn" onClick={() => patch(recipe, { toTry: false })}>Keep it now</button>
-              <button className="btn" onClick={async () => { if (confirm('Remove this recipe from Basil?')) { await remove(recipe.id); nav('/') } }}>Not for me</button>
+              <button className="btn" onClick={async () => { if (confirm('Remove this recipe from Basil?')) { await remove(recipe.id); nav('/recipes') } }}>Not for me</button>
             </div>
           </div>
         )}
@@ -124,7 +124,7 @@ export default function RecipeView() {
         {added && (
           <div className="toast" role="status">
             <span><Icon name="check" size={16} /> Added to {parseDay(added).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
-            <Link to="/plan">See plan</Link>
+            <Link to="/">See plan</Link>
           </div>
         )}
 
