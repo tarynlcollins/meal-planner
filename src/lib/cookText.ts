@@ -28,7 +28,7 @@ function phrasesFor(name: string): string[] {
   if (core.length) out.add(core.join(' '))
   if (core.length > 2) out.add(core.slice(-2).join(' '))
   if (core.length > 1) {
-    if (!WEAK.has(core[0])) out.add(core[0])
+    if (core.length === 2 && !WEAK.has(core[0])) out.add(core[0]) // "chicken breasts" → chicken, but not "rice wine vinegar" → rice
     if (!WEAK.has(core[core.length - 1])) out.add(core[core.length - 1])
   }
   // "garlic cloves" → "garlic"; "chicken breasts" → "chicken"

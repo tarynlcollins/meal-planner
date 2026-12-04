@@ -613,3 +613,8 @@ details.clipper[open] summary { margin-bottom: 10px; }
 .step-grip svg { stroke-width: 3.2; }
 .step-grip { opacity: .8; }
 .build-stamp { text-align: center; font-size: 12px; color: var(--ink-3); padding: 24px 0 110px; margin: 0; }
+.cook-steps li > button.step-grip-cook { position: absolute; right: 78px; bottom: 6px; width: auto; padding: 6px 10px !important; background: transparent; box-shadow: none !important; font-size: 13px; line-height: 1; color: var(--ink-3); border-radius: 10px; gap: 4px; touch-action: none; cursor: grab; }
+.cook-steps li.is-dragging { z-index: 5; opacity: .9; }
+.cook-ings button.cook-x { color: var(--ink-3); }
+.cook-ings button.cook-x:hover { color: #d1495b; background: #fbe9ec; }
+.cook { -webkit-user-select: none; user-select: none; } .cook textarea { -webkit-user-select: text; user-select: text; }

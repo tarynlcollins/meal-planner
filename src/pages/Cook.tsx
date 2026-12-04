@@ -1,10 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
+import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { annotateStep } from '../lib/cookText'
 import { displayIngredient, parseIngredient } from '../lib/ingredients'
 import { useRecipe, useRecipeActions } from '../lib/useRecipes'
 import type { Recipe } from '../lib/types'
+
+function CookStep({ id, n, className, children }: { id: string; n: number; className: string; children: React.ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id })
+  return (
+    <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={`${className}${isDragging ? ' is-dragging' : ''}`}>
+      {children}
+      <button ref={setActivatorNodeRef} className="cook-edit step-grip-cook" {...attributes} {...listeners} aria-label={`Move step ${n}`} title="Drag to reorder">
+        <Icon name="grip" size={16} /> Move
+      </button>
+    </li>
+  )
+}
 
 type Editing = { kind: 'step' | 'ing' | 'notes'; id: string; n?: number; text: string }
 
@@ -116,6 +131,28 @@ function Cooking({ recipe }: { recipe: Recipe }) {
     setProgress((p) => ({ ...p, ings: doneIngs.has(iid) ? p.ings.filter((x) => x !== iid) : [...p.ings, iid] }))
   const startOver = () => setProgress({ steps: [], ings: [] })
 
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
+  function onStepDrop(e: DragEndEvent) {
+    if (!e.over || e.active.id === e.over.id) return
+    const from = recipe.steps.findIndex((s) => s.id === e.active.id)
+    const to = recipe.steps.findIndex((s) => s.id === e.over!.id)
+    const next = arrayMove(recipe.steps, from, to)
+    const near = next[to - 1] ?? next[to + 1]
+    next[to] = { ...next[to], section: near?.section }
+    patch(recipe, { steps: next })
+  }
+  const [removed, setRemoved] = useState<{ ing: Recipe['ingredients'][number]; at: number } | null>(null)
+  useEffect(() => {
+    if (!removed) return
+    const t = setTimeout(() => setRemoved(null), 6000)
+    return () => clearTimeout(t)
+  }, [removed])
+  function removeIng(id: string) {
+    const at = recipe.ingredients.findIndex((x) => x.id === id)
+    setRemoved({ ing: recipe.ingredients[at], at })
+    patch(recipe, { ingredients: recipe.ingredients.filter((x) => x.id !== id) })
+  }
+
   // quick fixes while cooking; they change the recipe itself
   function saveEdit(text: string) {
     if (!editing) return
@@ -174,6 +211,7 @@ function Cooking({ recipe }: { recipe: Recipe }) {
                     <span><b>{d.amount}</b> {d.text}</span>
                   </button>
                   <button className="cook-edit" onClick={() => setEditing({ kind: 'ing', id: i.id, text: i.raw })} aria-label={`Edit ${i.name}`}><Icon name="edit" size={15} /></button>
+                  <button className="cook-edit cook-x" onClick={() => removeIng(i.id)} aria-label={`Remove ${i.name} from this recipe`}><Icon name="x" size={15} /></button>
                 </li>
               )
             })}
@@ -208,9 +246,11 @@ function Cooking({ recipe }: { recipe: Recipe }) {
               )}
             </div>
           ) : (
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onStepDrop}>
+            <SortableContext items={left.map((s) => s.id)} strategy={verticalListSortingStrategy}>
             <ol>
               {left.map((s, k) => (
-                <li key={s.id} className={`${k === 0 ? 'now' : ''} ${leaving === s.id ? 'leaving' : ''}`}>
+                <CookStep key={s.id} id={s.id} n={s.n} className={`${k === 0 ? 'now' : ''} ${leaving === s.id ? 'leaving' : ''}`}>
                   {s.section && (k === 0 || left[k - 1].section !== s.section) && <h3>{s.section}</h3>}
                   <button onClick={() => checkStep(s.id)} aria-label={`Done with step ${s.n}`}>
                     <span className="num">{s.n}</span>
@@ -220,13 +260,21 @@ function Cooking({ recipe }: { recipe: Recipe }) {
                     <span className="tick big-tick"><Icon name="check" size={18} /></span>
                   </button>
                   <button className="cook-edit step-edit" onClick={() => setEditing({ kind: 'step', id: s.id, n: s.n, text: s.text })} aria-label={`Edit step ${s.n}`}><Icon name="edit" size={15} /> Edit</button>
-                </li>
+                </CookStep>
               ))}
             </ol>
+            </SortableContext>
+            </DndContext>
           )}
         </section>
       </div>
 
+      {removed && (
+        <div className="toast" role="status">
+          <span><Icon name="check" size={16} /> Removed {removed.ing.name}</span>
+          <button onClick={() => { const l = [...recipe.ingredients]; l.splice(Math.min(removed.at, l.length), 0, removed.ing); patch(recipe, { ingredients: l }); setRemoved(null) }}>Undo</button>
+        </div>
+      )}
       {editing && (
         <EditSheet
           title={editing.kind === 'step' ? `Step ${editing.n}` : editing.kind === 'ing' ? 'Ingredient' : 'My notes'}
