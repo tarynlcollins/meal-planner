@@ -19,6 +19,12 @@ export default function RecipeView() {
   const justImported = search.get('imported') === '1'
   const [added, setAdded] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [removedIng, setRemovedIng] = useState<{ ing: Ingredient; at: number } | null>(null)
+  useEffect(() => {
+    if (!removedIng) return
+    const t = setTimeout(() => setRemovedIng(null), 6000)
+    return () => clearTimeout(t)
+  }, [removedIng])
   useEffect(() => {
     if (!added) return
     const t = setTimeout(() => setAdded(null), 6000)
@@ -121,6 +127,21 @@ export default function RecipeView() {
             <Icon name="calendar" size={18} /> Add to menu
           </button>
         </div>
+        {removedIng && (
+          <div className="toast" role="status">
+            <span><Icon name="check" size={16} /> Removed {removedIng.ing.name}</span>
+            <button
+              onClick={() => {
+                const list = [...recipe.ingredients]
+                list.splice(Math.min(removedIng.at, list.length), 0, removedIng.ing)
+                patch(recipe, { ingredients: list })
+                setRemovedIng(null)
+              }}
+            >
+              Undo
+            </button>
+          </div>
+        )}
         {added && (
           <div className="toast" role="status">
             <span><Icon name="check" size={16} /> Added to {parseDay(added).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
@@ -141,7 +162,18 @@ export default function RecipeView() {
               return (
                 <li key={i.id} className="ing">
                   <span className="amt">{d.amount}</span>
-                  <span>{d.text}</span>
+                  <span className="ing-text">{d.text}</span>
+                  <button
+                    className="ing-x"
+                    aria-label={`Remove ${i.name} from this recipe`}
+                    onClick={() => {
+                      const at = recipe.ingredients.findIndex((x) => x.id === i.id)
+                      setRemovedIng({ ing: i, at })
+                      patch(recipe, { ingredients: recipe.ingredients.filter((x) => x.id !== i.id) })
+                    }}
+                  >
+                    <Icon name="x" size={15} />
+                  </button>
                 </li>
               )
             }} />
