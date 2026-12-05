@@ -1,46 +1,53 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Photo } from '../components/Photo'
-import { grownUpQuestion, type Kid } from '../lib/family'
+import { findItem, grownUpQuestion, type Kid } from '../lib/family'
 import { setKidLock } from '../lib/kidLock'
 import { useFamilySetup, useKidOrders } from '../lib/useFamily'
-import { useRecipes } from '../lib/useRecipes'
-import type { Recipe } from '../lib/types'
 
-/** The kids' side: who's ordering, then big picture buttons. Nothing else in Basil is reachable from here. */
+/**
+ * The kids' side: who's ordering, then one pick from each group (a main, a fruit, a drink…),
+ * then "Yes please!". Nothing else in Basil is reachable from here.
+ */
 export default function KidsMenu() {
   const nav = useNavigate()
-  const { recipes } = useRecipes()
   const { setup, ready } = useFamilySetup()
+  const cats = setup.categories.filter((c) => c.items.length)
   const { orders, setOrder } = useKidOrders(setup.kids.map((k) => k.id), 8000)
   const [kid, setKid] = useState<Kid | null>(null)
-  const [choice, setChoice] = useState<Recipe | null>(null)
-  const [sent, setSent] = useState<{ kid: Kid; recipe: Recipe } | null>(null)
+  /** which group they're choosing from; cats.length = looking at their plate */
+  const [step, setStep] = useState(0)
+  /** group id -> item id ('' = no thanks) */
+  const [picks, setPicks] = useState<Record<string, string>>({})
+  const [sent, setSent] = useState<Kid | null>(null)
   const [check, setCheck] = useState<{ q: string; a: number } | null>(null)
   const [answer, setAnswer] = useState('')
 
   useEffect(() => {
     setKidLock(true)
   }, [])
+  const start = (k: Kid | null) => { setKid(k); setStep(0); setPicks({}) }
   // only one kid? skip the "who's ordering" step
   useEffect(() => {
-    if (setup.kids.length === 1 && !kid && !sent) setKid(setup.kids[0])
+    if (setup.kids.length === 1 && !kid && !sent) start(setup.kids[0])
   }, [setup.kids, kid, sent])
   useEffect(() => {
     if (!sent) return
-    const t = setTimeout(() => { setSent(null); setKid(null) }, 3500)
+    const t = setTimeout(() => { setSent(null); start(null) }, 3500)
     return () => clearTimeout(t)
   }, [sent])
 
-  const byId = new Map((recipes ?? []).map((r) => [r.id, r]))
-  const menu = setup.menu.map((id) => byId.get(id)).filter(Boolean) as Recipe[]
+  const plate = cats.map((c) => picks[c.id]).filter(Boolean).map((id) => findItem(setup.categories, id)!).filter(Boolean)
 
+  function pick(catId: string, itemId: string) {
+    navigator.vibrate?.(10)
+    setPicks((p) => ({ ...p, [catId]: itemId }))
+    setStep((s) => s + 1)
+  }
   async function confirm() {
-    if (!kid || !choice) return
+    if (!kid || !plate.length) return
     navigator.vibrate?.(20)
-    await setOrder(kid.id, choice.id)
-    setSent({ kid, recipe: choice })
-    setChoice(null)
+    await setOrder(kid.id, plate.map((i) => i.id))
+    setSent(kid)
   }
   function leave() {
     if (Number(answer) !== check?.a) { setAnswer(''); setCheck(grownUpQuestion()); return }
@@ -48,74 +55,81 @@ export default function KidsMenu() {
     nav('/family', { replace: true })
   }
 
+  const cat = kid && step < cats.length ? cats[step] : null
+
   return (
     <div className="kids">
       <header className="kids-bar">
-        <div className="kids-brand"><img src="/icon.svg" alt="" width={34} height={34} /> <span>What’s for dinner?</span></div>
+        <div className="kids-brand"><img src="/icon.svg" alt="" width={34} height={34} /> <span>Kids’ kitchen</span></div>
         <button className="kids-grownup" onClick={() => { setAnswer(''); setCheck(grownUpQuestion()) }}>Grown-ups</button>
       </header>
 
-      {!ready || !recipes ? (
+      {!ready ? (
         <div className="kids-center"><div className="kids-spinner" /></div>
       ) : sent ? (
         <div className="kids-center kids-sent">
           <div className="kids-big-emoji">🎉</div>
-          <h1>Order in, {sent.kid.name}!</h1>
-          <p>{sent.recipe.title} is on its way.</p>
+          <h1>Order in, {sent.name}!</h1>
+          <p>Your plate is on its way.</p>
         </div>
-      ) : !setup.kids.length || !menu.length ? (
+      ) : !setup.kids.length || !cats.length ? (
         <div className="kids-center">
           <div className="kids-big-emoji">🧑‍🍳</div>
           <h1>The kitchen isn’t open yet</h1>
-          <p>Ask a grown-up to add your name and your favorite meals.</p>
+          <p>Ask a grown-up to add your name and your menu.</p>
         </div>
       ) : !kid ? (
         <div className="kids-center">
           <h1>Who’s ordering?</h1>
           <ul className="kids-who">
             {setup.kids.map((k) => {
-              const o = orders[k.id] && byId.get(orders[k.id].recipeId)
+              const o = orders[k.id]
               return (
                 <li key={k.id}>
-                  <button onClick={() => setKid(k)}>
+                  <button onClick={() => start(k)}>
                     <span className="kids-face">{k.emoji}</span>
                     <strong>{k.name}</strong>
-                    {o && <span className="kids-has">✓ {o.title}</span>}
+                    {o && <span className="kids-has">✓ {o.items.map((id) => findItem(setup.categories, id)?.emoji).join(' ')}</span>}
                   </button>
                 </li>
               )
             })}
           </ul>
         </div>
-      ) : (
+      ) : cat ? (
         <div className="kids-pick">
           <div className="kids-pick-head">
-            {setup.kids.length > 1 && <button className="kids-back" onClick={() => setKid(null)} aria-label="Back">‹</button>}
-            <h1><span>{kid.emoji}</span> Hi {kid.name}! What would you like?</h1>
+            {(step > 0 || setup.kids.length > 1) && <button className="kids-back" onClick={() => (step > 0 ? setStep(step - 1) : start(null))} aria-label="Back">‹</button>}
+            <h1>{step === 0 && <>{kid.emoji} Hi {kid.name}! </>}Pick a {cat.name.toLowerCase()} {cat.emoji}</h1>
           </div>
+          <ol className="kids-steps" aria-label="Your order so far">
+            {cats.map((c, i) => <li key={c.id} className={i === step ? 'on' : i < step ? 'done' : ''}>{i < step && picks[c.id] ? findItem(setup.categories, picks[c.id])?.emoji : c.emoji}</li>)}
+          </ol>
           <ul className="kids-menu">
-            {menu.map((r) => (
-              <li key={r.id}>
-                <button className={orders[kid.id]?.recipeId === r.id ? 'picked' : ''} onClick={() => setChoice(r)}>
-                  <div className="kids-photo"><Photo src={r.photoUrl} title={r.title} /></div>
-                  <strong>{r.title}</strong>
-                  {orders[kid.id]?.recipeId === r.id && <span className="kids-tag">Your pick</span>}
+            {cat.items.map((it) => (
+              <li key={it.id}>
+                <button className={picks[cat.id] === it.id ? 'picked' : ''} onClick={() => pick(cat.id, it.id)}>
+                  <div className="kids-photo kids-emoji-tile"><span>{it.emoji}</span></div>
+                  <strong>{it.name}</strong>
                 </button>
               </li>
             ))}
           </ul>
+          <button className="kids-skip" onClick={() => pick(cat.id, '')}>No {cat.name.toLowerCase()}, thanks</button>
         </div>
-      )}
-
-      {choice && kid && (
-        <div className="sheet-backdrop kids-confirm-wrap" onClick={() => setChoice(null)}>
-          <div className="kids-confirm" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Confirm your order">
-            <div className="kids-photo"><Photo src={choice.photoUrl} title={choice.title} /></div>
-            <h2>{choice.title}?</h2>
-            <div className="kids-confirm-actions">
-              <button className="kids-no" onClick={() => setChoice(null)}>Go back</button>
-              <button className="kids-yes" onClick={confirm}>Yes please!</button>
-            </div>
+      ) : (
+        <div className="kids-center">
+          <h1>Your plate, {kid.name}</h1>
+          {plate.length ? (
+            <ul className="kids-plate">
+              {plate.map((i) => <li key={i.id}><span>{i.emoji}</span><strong>{i.name}</strong></li>)}
+            </ul>
+          ) : (
+            <p>Your plate is empty! Go back and pick something.</p>
+          )}
+          <div className="kids-confirm-actions kids-plate-actions">
+            <button className="kids-no" onClick={() => setStep(0)}>Change it</button>
+            <button className="kids-yes" onClick={confirm} disabled={!plate.length}>Yes please!</button>
           </div>
         </div>
       )}

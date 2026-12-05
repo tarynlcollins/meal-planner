@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { DISH_COLORS, orderKey, type Dish, type FamilySetup, type KidOrder } from './family'
+import { DEFAULT_CATEGORIES, DISH_COLORS, kidsPlates, orderKey, type Dish, type FamilySetup, type KidOrder } from './family'
 import { planRepo, today } from './planRepo'
 import { useKv } from './useKv'
 import { useRecipes } from './useRecipes'
 import type { Recipe } from './types'
 
-const EMPTY: FamilySetup = { kids: [], menu: [] }
+const EMPTY: FamilySetup = { kids: [], categories: DEFAULT_CATEGORIES }
 
 export function useFamilySetup() {
   const [setup, save, ready] = useKv<FamilySetup>('family', EMPTY)
-  return { setup: { kids: setup.kids ?? [], menu: setup.menu ?? [] }, save, ready }
+  return { setup: { kids: setup.kids ?? [], categories: setup.categories ?? DEFAULT_CATEGORIES }, save, ready }
 }
 
 /** Tonight's kids' orders, checked every few seconds so new ones pop in. */
@@ -23,7 +23,7 @@ export function useKidOrders(kidIds: string[], pollMs = 5000) {
     const next: Record<string, KidOrder> = {}
     kidIds.forEach((id, i) => {
       const o = list[i]
-      if (o && o.day === day && o.recipeId) next[id] = o
+      if (o && o.day === day && o.items?.length) next[id] = o
     })
     setOrders(next)
     setLoadedFor(ids)
@@ -34,11 +34,11 @@ export function useKidOrders(kidIds: string[], pollMs = 5000) {
     const t = setInterval(() => document.visibilityState === 'visible' && load(), pollMs)
     return () => clearInterval(t)
   }, [load, pollMs])
-  const setOrder = async (kidId: string, recipeId: string | null) => {
-    const o: KidOrder = recipeId ? { recipeId, day: today(), at: new Date().toISOString() } : { recipeId: '', day: '', at: new Date().toISOString() }
+  const setOrder = async (kidId: string, items: string[] | null) => {
+    const o: KidOrder = items?.length ? { items, day: today(), at: new Date().toISOString() } : { items: [], day: '', at: new Date().toISOString() }
     setOrders((p) => {
       const n = { ...p }
-      if (recipeId) n[kidId] = o
+      if (items?.length) n[kidId] = o
       else delete n[kidId]
       return n
     })
@@ -95,7 +95,7 @@ export function useTonightDishes(tonight: Tonight, pollMs = 5000) {
   const dishes = useMemo(() => {
     if (!recipes) return null
     const byId = new Map(recipes.map((r) => [r.id, r]))
-    const list: { recipe: Recipe; factor: number; forWho: string[]; mine?: boolean }[] = []
+    const list: { recipe: Recipe; factor: number; forWho: string[]; kids?: boolean }[] = []
     const add = (id: string, who: string, factor = 1) => {
       if (tonight.skip.includes(id)) return
       const r = byId.get(id)
@@ -108,10 +108,12 @@ export function useTonightDishes(tonight: Tonight, pollMs = 5000) {
       const r = byId.get(planned.recipeId)
       add(planned.recipeId, 'You', planned.servings && r?.servings ? planned.servings / r.servings : 1)
     }
-    for (const k of setup.kids) if (orders[k.id]) add(orders[k.id].recipeId, k.name)
     for (const id of tonight.extra) add(id, 'everyone')
+    const kidOrders = setup.kids.filter((k) => orders[k.id]).map((k) => ({ kid: k, items: orders[k.id].items }))
+    const plates = kidsPlates(kidOrders, setup.categories)
+    if (plates) list.push({ recipe: plates, factor: 1, forWho: kidOrders.map((o) => o.kid.name), kids: true })
     return list.map((d, i): Dish => ({ ...d, color: DISH_COLORS[i % DISH_COLORS.length] }))
-  }, [recipes, planned, orders, setup.kids, tonight.skip, tonight.extra])
+  }, [recipes, planned, orders, setup.kids, setup.categories, tonight.skip, tonight.extra])
   return { dishes, loading: !recipes || !ready || !loaded || planned === undefined, planned, orders, setOrder, setup, saveSetup, recipes }
 }
 

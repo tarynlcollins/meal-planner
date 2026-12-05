@@ -14,6 +14,7 @@ import Discover from './pages/Discover'
 import Family from './pages/Family'
 import FamilyCook from './pages/FamilyCook'
 import KidsMenu from './pages/KidsMenu'
+import KidsMenuSetup from './pages/KidsMenuSetup'
 import { isKidLocked } from './lib/kidLock'
 
 const NAV = [
@@ -73,6 +74,7 @@ export default function App() {
           <Route path="/shop" element={<Shop />} />
           <Route path="/discover" element={<Discover />} />
           <Route path="/family" element={<Family />} />
+          <Route path="/family/menu" element={<KidsMenuSetup />} />
           <Route path="*" element={<Library />} />
         </Routes>
       </main>

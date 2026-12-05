@@ -6,9 +6,9 @@
  * used for the other dishes.
  */
 import { annotateStep, type StepPart } from './cookText.js'
-import { displayIngredient } from './ingredients.js'
+import { displayIngredient, parseIngredient } from './ingredients.js'
 import { aisleFor, normalizeName } from './shopping.js'
-import type { Recipe } from './types.js'
+import type { Ingredient, Recipe, Step } from './types.js'
 
 export interface Kid {
   id: string
@@ -16,19 +16,99 @@ export interface Kid {
   emoji: string
 }
 
+/** A simple thing on the kids' menu, e.g. "Bagel". Kept apart from your recipes. */
+export interface KidItem {
+  id: string
+  name: string
+  emoji: string
+  /** what to pull out, one per line, e.g. "1 bagel\ncream cheese" (blank = just the item itself) */
+  grab?: string
+  /** how to make it, one step per line (blank = nothing to cook) */
+  steps?: string
+}
+
+/** A group the kids pick one from, e.g. "Main", then "Fruit". */
+export interface KidCategory {
+  id: string
+  name: string
+  emoji: string
+  items: KidItem[]
+}
+
 /** Saved in the kv table under "family" */
 export interface FamilySetup {
   kids: Kid[]
-  /** recipe ids the kids can pick from */
-  menu: string[]
+  categories: KidCategory[]
 }
 
 /** Saved in the kv table under "familyOrder.<kidId>" (one key per kid, so two kids ordering at once never clash) */
 export interface KidOrder {
-  recipeId: string
+  /** kid's menu item ids, one per group they picked from */
+  items: string[]
   /** YYYY-MM-DD */
   day: string
   at: string
+}
+
+const item = (id: string, name: string, emoji: string, grab = '', steps = ''): KidItem => ({ id, name, emoji, grab, steps })
+/** A starting menu Taryn can change. */
+export const DEFAULT_CATEGORIES: KidCategory[] = [
+  { id: 'main', name: 'Main', emoji: '🍽️', items: [
+    item('bagel', 'Bagel', '🥯', '1 bagel\ncream cheese', 'Slice the bagel and toast it.\nSpread with cream cheese.'),
+    item('waffle', 'Waffle', '🧇', '2 frozen waffles\nsyrup', 'Toast the waffles until crisp, about 3 minutes.'),
+    item('pancake', 'Pancakes', '🥞', 'pancake mix\nmilk\n1 egg', 'Whisk up the pancake batter.\nCook the pancakes on a griddle, 2 minutes per side.'),
+  ] },
+  { id: 'fruit', name: 'Fruit', emoji: '🍓', items: [
+    item('apple', 'Apple slices', '🍎', '1 apple', 'Slice the apple.'),
+    item('banana', 'Banana', '🍌', '1 banana'),
+    item('berries', 'Berries', '🫐', 'berries', 'Rinse the berries.'),
+    item('orange', 'Orange', '🍊', '1 orange', 'Peel the orange.'),
+  ] },
+  { id: 'drink', name: 'Drink', emoji: '🥛', items: [
+    item('milk', 'Milk', '🥛', 'milk'),
+    item('water', 'Water', '💧'),
+    item('juice', 'Juice', '🧃', 'juice'),
+  ] },
+]
+
+export function findItem(categories: KidCategory[], id: string): KidItem | undefined {
+  for (const c of categories) for (const i of c.items) if (i.id === id) return i
+}
+
+/**
+ * All the kids' orders as one dish for the kitchen: each item is made once
+ * for however many kids picked it ("Bagel ×2"), with what to grab and the steps.
+ */
+export function kidsPlates(orders: { kid: Kid; items: string[] }[], categories: KidCategory[]): Recipe | null {
+  const counts = new Map<string, { item: KidItem; who: string[] }>()
+  for (const { kid, items } of orders)
+    for (const id of items) {
+      const it = findItem(categories, id)
+      if (!it) continue
+      const e = counts.get(id) ?? { item: it, who: [] }
+      e.who.push(kid.name)
+      counts.set(id, e)
+    }
+  if (!counts.size) return null
+  const ingredients: Ingredient[] = []
+  const steps: Step[] = []
+  for (const [id, { item: it, who }] of counts) {
+    const n = who.length
+    const lines = (it.grab ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+    if (!lines.length && it.steps?.trim()) lines.push(it.name)
+    lines.forEach((l, k) => {
+      const ing = parseIngredient(l)
+      ingredients.push({ ...ing, id: `${id}:g${k}`, qty: ing.qty !== undefined ? ing.qty * n : undefined, qtyMax: ing.qtyMax !== undefined ? ing.qtyMax * n : undefined })
+    })
+    const label = `${it.name}${n > 1 ? ` ×${n}` : ''} (${who.join(', ')})`
+    const st = (it.steps ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+    if (st.length) st.forEach((t, k) => steps.push({ id: `${id}:s${k}`, text: `${label}: ${t}` }))
+    else steps.push({ id: `${id}:s`, text: `${label}: put it on the plate.` })
+  }
+  return {
+    id: 'kids-plates', title: 'Kids’ plates', source: 'manual', tags: [], rating: 0, favorite: false, timesCooked: 0,
+    createdAt: '', updatedAt: '', ingredients, steps,
+  }
 }
 
 export const orderKey = (kidId: string) => `familyOrder.${kidId}`
@@ -41,6 +121,8 @@ export interface Dish {
   /** e.g. ["You", "Emma"] */
   forWho: string[]
   color: string
+  /** the kids' plates aren't a saved recipe */
+  kids?: boolean
 }
 
 export const DISH_COLORS = ['#2e9f5e', '#e07a2f', '#5867d6', '#c2457a', '#1b9aa8', '#a0782c']
@@ -107,7 +189,7 @@ export function scheduleLine(dishes: Dish[]): LineStep[] {
       stepId: s.id,
       n: n + 1,
       text: s.text,
-      parts: annotateStep(s.text, d.recipe.ingredients, d.factor),
+      parts: d.kids ? [{ text: s.text }] : annotateStep(s.text, d.recipe.ingredients, d.factor),
       ...estimateStep(s.text),
     })),
   )

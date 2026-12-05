@@ -249,7 +249,8 @@ main { min-width: 0; }
   .edit { padding-top: calc(12px + var(--safe-t)); }
   .edit-head { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0; margin-bottom: 12px; }
   .edit-head h1 { font-size: 22px; }
-  .edit-grid { flex-direction: column; }
+  .edit-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .edit-main { order: -1; }
   .edit-side, .edit-main { padding: 16px; width: 100%; }
 }
 
@@ -761,3 +762,44 @@ details.clipper[open] summary { margin-bottom: 10px; }
 }
 .order .kid-face { font-size: 24px; color: inherit; }
 .pull-col:first-child .pull-uses { justify-content: flex-start; flex-basis: 100%; padding-left: 32px; }
+/* kids' menu: groups of simple items */
+.kids-menu-link { flex-direction: row; align-items: center; gap: 14px; }
+.kids-menu-link > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.kids-menu-link span { color: var(--ink-2); font-size: 14px; font-weight: 600; }
+.kids-menu-emojis { font-size: 26px !important; letter-spacing: 2px; flex: none; }
+.kids-setup-intro { max-width: 760px; margin: -8px 0 16px; line-height: 1.5; }
+.kid-cat { margin-bottom: 14px; }
+.kid-cat-head { display: flex; align-items: center; gap: 6px; }
+.kid-emoji-input { width: 52px; height: 46px; text-align: center; font-size: 24px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); }
+.kid-cat-name { flex: 1; min-width: 0; height: 46px; font-size: 20px; font-weight: 800; border: 1.5px solid transparent; border-radius: 14px; padding: 0 10px; background: transparent; }
+.kid-cat-name:focus { border-color: var(--line); outline: none; background: var(--surface); }
+.kid-cat-head .icon-btn:disabled { opacity: .3; }
+.rot90 { transform: rotate(90deg); }
+.kid-items { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.kid-items li { display: flex; align-items: center; gap: 2px; background: var(--bg); border-radius: 999px; padding-right: 4px; }
+.kid-items li:last-child { background: none; }
+.kid-item { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 14px; font-weight: 700; }
+.kid-item span { font-size: 22px; }
+.kid-new-cat { max-width: 760px; }
+.kid-item-sheet { gap: 12px; max-height: 90dvh; overflow-y: auto; }
+.kid-item-sheet .field em { font-style: normal; color: var(--ink-3); font-weight: 600; }
+.kid-item-row { display: flex; gap: 10px; }
+.kid-item-row .field:last-child { flex: 1; }
+.kid-emoji-field { width: 90px; }
+.kid-emoji-field input { text-align: center; font-size: 24px; }
+.kids-emoji-tile { display: grid; place-items: center; background: var(--green-soft); }
+.kids-emoji-tile span { font-size: clamp(72px, 14vw, 120px); line-height: 1; }
+.kids-menu li:nth-child(4n+2) .kids-emoji-tile { background: #fff3e4; }
+.kids-menu li:nth-child(4n+3) .kids-emoji-tile { background: #eef1fb; }
+.kids-menu li:nth-child(4n+4) .kids-emoji-tile { background: #fdebec; }
+.kids-steps { list-style: none; display: flex; justify-content: center; gap: 10px; margin: -6px 0 16px; padding: 0; }
+.kids-steps li { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; background: #fff; opacity: .45; box-shadow: var(--shadow); }
+.kids-steps li.on { opacity: 1; box-shadow: 0 0 0 3px var(--green), var(--shadow); }
+.kids-steps li.done { opacity: 1; }
+.kids-skip { display: block; margin: 20px auto 0; font-size: 18px; font-weight: 700; color: var(--ink-2); padding: 14px 24px; border-radius: 999px; background: #fff; box-shadow: var(--shadow); }
+.kids-plate { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+.kids-plate li { display: flex; flex-direction: column; align-items: center; gap: 6px; background: #fff; border-radius: 28px; padding: 18px 20px; box-shadow: var(--shadow-lg); min-width: 120px; }
+.kids-plate li span { font-size: 64px; line-height: 1; }
+.kids-plate li strong { font-size: 20px; }
+.kids-plate-actions { width: 100%; max-width: 440px; }
+.kids-yes:disabled { opacity: .5; }

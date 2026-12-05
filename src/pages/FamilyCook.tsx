@@ -80,6 +80,7 @@ function Kitchen({ dishes, tonight, setTonight, clearOrders }: { dishes: Dish[];
 
   async function markAllCooked() {
     for (const d of dishes) {
+      if (d.kids) continue
       const r = d.recipe
       const keep = r.toTry && (!r.rating || r.rating >= 3)
       await patch(r, { timesCooked: (r.timesCooked ?? 0) + 1, lastCookedAt: new Date().toISOString(), ...(keep ? { toTry: false } : {}) })

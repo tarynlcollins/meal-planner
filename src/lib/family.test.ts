@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estimateStep, gearList, grownUpQuestion, pullList, scheduleLine, type Dish } from './family'
+import { DEFAULT_CATEGORIES, estimateStep, gearList, grownUpQuestion, kidsPlates, pullList, scheduleLine, type Dish } from './family'
 import { parseIngredientBlock, parseStepBlock } from './ingredients'
 import type { Recipe } from './types'
 
@@ -66,5 +66,24 @@ describe('grownUpQuestion', () => {
     const { q, a } = grownUpQuestion(() => 0.5)
     expect(q).toBe('8 × 8')
     expect(a).toBe(64)
+  })
+})
+
+describe('kidsPlates', () => {
+  const emma = { id: 'e', name: 'Emma', emoji: '🦊' }
+  const jack = { id: 'j', name: 'Jack', emoji: '🐻' }
+  it('makes each item once for everyone who picked it', () => {
+    const r = kidsPlates([{ kid: emma, items: ['bagel', 'apple', 'milk'] }, { kid: jack, items: ['bagel', 'banana'] }], DEFAULT_CATEGORIES)!
+    expect(r.steps.map((s) => s.text)).toContain('Bagel ×2 (Emma, Jack): Slice the bagel and toast it.')
+    expect(r.steps.map((s) => s.text)).toContain('Banana (Jack): put it on the plate.')
+    const bagels = r.ingredients.find((i) => i.name === 'bagel')!
+    expect(bagels.qty).toBe(2)
+    const line = scheduleLine([{ recipe: r, factor: 1, forWho: [], color: 'x', kids: true }])
+    expect(line[0].parts.map((p) => p.text).join('')).toBe('Bagel ×2 (Emma, Jack): Slice the bagel and toast it.')
+    const p = pullList([{ recipe: r, factor: 1, forWho: ['Emma', 'Jack'], color: 'x', kids: true }])
+    expect(p.map((x) => x.name)).toEqual(expect.arrayContaining(['Bagel', 'Cream cheese', 'Apple', 'Banana', 'Milk']))
+  })
+  it('is empty with no orders', () => {
+    expect(kidsPlates([], DEFAULT_CATEGORIES)).toBeNull()
   })
 })

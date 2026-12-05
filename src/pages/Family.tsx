@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { Photo } from '../components/Photo'
-import { KID_EMOJI, type Kid } from '../lib/family'
+import { findItem, KID_EMOJI, type Kid } from '../lib/family'
 import { setKidLock } from '../lib/kidLock'
 import { newId, type Recipe } from '../lib/types'
 import { useTonight, useTonightDishes } from '../lib/useFamily'
@@ -12,13 +12,13 @@ export default function Family() {
   const nav = useNavigate()
   const [tonight, setTonight] = useTonight()
   const { dishes, loading, planned, orders, setOrder, setup, saveSetup, recipes } = useTonightDishes(tonight)
-  const { kids, menu } = setup
-  const [picking, setPicking] = useState<'menu' | 'tonight' | null>(null)
+  const { kids, categories } = setup
+  const menuCount = categories.reduce((n, c) => n + c.items.length, 0)
+  const [picking, setPicking] = useState<'tonight' | null>(null)
   const [newKid, setNewKid] = useState('')
   const [copied, setCopied] = useState(false)
 
   const byId = new Map((recipes ?? []).map((r) => [r.id, r]))
-  const menuRecipes = menu.map((id) => byId.get(id)).filter(Boolean) as Recipe[]
   const plannedRecipe = planned ? byId.get(planned.recipeId) : undefined
 
   function addKid() {
@@ -50,7 +50,7 @@ export default function Family() {
         <button className="btn btn-primary" disabled={!dishes?.length} onClick={() => nav('/family/cook')}>
           <Icon name="chef" size={18} /> Start family cooking
         </button>
-        <button className="btn" onClick={handToKids} disabled={!menu.length}><Icon name="users" size={18} /> Hand to kids</button>
+        <button className="btn" onClick={handToKids} disabled={!kids.length || !menuCount}><Icon name="users" size={18} /> Hand to kids</button>
       </div>
 
       <section className="family-card">
@@ -64,9 +64,16 @@ export default function Family() {
                 onToggle={() => setTonight((t) => ({ ...t, skip: t.skip.includes(plannedRecipe.id) ? t.skip.filter((x) => x !== plannedRecipe.id) : [...t.skip, plannedRecipe.id] }))} />
             )}
             {kids.map((k) => {
-              const r = orders[k.id] && byId.get(orders[k.id].recipeId)
-              return r ? (
-                <OrderRow key={k.id} recipe={r} who={k.name} emoji={k.emoji} onToggle={() => setOrder(k.id, null)} />
+              const items = (orders[k.id]?.items ?? []).map((id) => findItem(categories, id)).filter(Boolean)
+              return items.length ? (
+                <li key={k.id} className="order">
+                  <span className="kid-face">{k.emoji}</span>
+                  <div>
+                    <strong>{items.map((i) => `${i!.emoji} ${i!.name}`).join('  ·  ')}</strong>
+                    <span>{k.name}’s plate</span>
+                  </div>
+                  <button className="icon-btn big" onClick={() => setOrder(k.id, null)} aria-label={`Clear ${k.name}'s order`}><Icon name="x" size={18} /></button>
+                </li>
               ) : (
                 <li key={k.id} className="order waiting">
                   <span className="kid-face">{k.emoji}</span>
@@ -103,26 +110,15 @@ export default function Family() {
         </form>
       </section>
 
-      <h2 className="family-h2">Kids’ menu <span className="muted">their regular meals</span></h2>
-      <section className="family-card">
-        {menuRecipes.length ? (
-          <ul className="menu-grid">
-            {menuRecipes.map((r) => (
-              <li key={r.id}>
-                <div className="menu-thumb"><Photo src={r.photoUrl} title={r.title} /></div>
-                <span>{r.title}</span>
-                <button className="icon-btn big" onClick={() => saveSetup({ ...setup, menu: menu.filter((x) => x !== r.id) })} aria-label={`Take ${r.title} off the kids' menu`}><Icon name="x" size={16} /></button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted">Pick the meals the kids usually have. They’ll see these as big picture buttons.</p>
-        )}
-        <div className="family-row">
-          <button className="chip" onClick={() => setPicking('menu')}><Icon name="plus" size={14} /> Add from my recipes</button>
-          <Link className="chip" to="/add"><Icon name="link" size={14} /> Add a new recipe</Link>
+      <h2 className="family-h2">Kids’ menu</h2>
+      <Link to="/family/menu" className="family-card kids-menu-link">
+        <span className="kids-menu-emojis">{categories.flatMap((c) => c.items.slice(0, 2).map((i) => i.emoji)).slice(0, 6).join(' ')}</span>
+        <div>
+          <strong>Kids’ menu</strong>
+          <span>{categories.map((c) => `${c.items.length} ${c.name.toLowerCase()}`).join(' · ') || 'Nothing on it yet'}</span>
         </div>
-      </section>
+        <Icon name="forward" />
+      </Link>
 
       <h2 className="family-h2">On another phone or tablet</h2>
       <section className="family-card">
@@ -135,11 +131,10 @@ export default function Family() {
 
       {picking && (
         <RecipePicker
-          recipes={(recipes ?? []).filter((r) => (picking === 'menu' ? !menu.includes(r.id) : true))}
+          recipes={recipes ?? []}
           onClose={() => setPicking(null)}
           onPick={(r) => {
-            if (picking === 'menu') saveSetup({ ...setup, menu: [...menu, r.id] })
-            else setTonight((t) => ({ ...t, extra: t.extra.includes(r.id) ? t.extra : [...t.extra, r.id], skip: t.skip.filter((x) => x !== r.id) }))
+            setTonight((t) => ({ ...t, extra: t.extra.includes(r.id) ? t.extra : [...t.extra, r.id], skip: t.skip.filter((x) => x !== r.id) }))
             setPicking(null)
           }}
         />
