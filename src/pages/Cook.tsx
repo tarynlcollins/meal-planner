@@ -54,7 +54,7 @@ function loadProgress(id: string): Progress {
 }
 
 /** Keep the screen on while cooking, and ask for landscape where the phone allows it. */
-function useCookingScreen() {
+export function useCookingScreen() {
   useEffect(() => {
     let lock: any = null
     let gone = false
