@@ -11,12 +11,17 @@ import Plan from './pages/Plan'
 import Shop from './pages/Shop'
 import Cook from './pages/Cook'
 import Discover from './pages/Discover'
+import Family from './pages/Family'
+import FamilyCook from './pages/FamilyCook'
+import KidsMenu from './pages/KidsMenu'
+import { isKidLocked } from './lib/kidLock'
 
 const NAV = [
   { to: '/', icon: 'calendar', label: 'Plan', end: true },
   { to: '/recipes', icon: 'book', label: 'Recipes', end: false },
   { to: '/shop', icon: 'cart', label: 'Shop' },
   { to: '/discover', icon: 'sparkle', label: 'Discover' },
+  { to: '/family', icon: 'users', label: 'Family' },
 ]
 
 export default function App() {
@@ -25,9 +30,13 @@ export default function App() {
   if (session === undefined) return <div className="splash"><img src="/icon.svg" alt="" width={56} /></div>
   if (!isDemo && !session) return <Login />
 
+  // Kids' menu: once it's opened on a device, that's all the device shows until a grown-up unlocks it
+  if (loc.pathname === '/kids' || isKidLocked()) return <KidsMenu />
+
   // Cooking mode takes over the whole screen
   if (/^\/recipes\/[^/]+\/cook$/.test(loc.pathname))
     return <Routes><Route path="/recipes/:id/cook" element={<Cook />} /></Routes>
+  if (loc.pathname === '/family/cook') return <FamilyCook />
 
   // Full-screen pages hide the bottom bar on phones
   const immersive = /^\/(recipes\/.+|add)/.test(loc.pathname)
@@ -63,6 +72,7 @@ export default function App() {
           <Route path="/plan" element={<Navigate to="/" replace />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/discover" element={<Discover />} />
+          <Route path="/family" element={<Family />} />
           <Route path="*" element={<Library />} />
         </Routes>
       </main>

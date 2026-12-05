@@ -180,7 +180,7 @@ function Meal({ entry, children }: { entry: PlanEntry; children: ReactNode }) {
   )
 }
 
-function RecipePicker({ recipes, onPick, onClose }: { recipes: Recipe[]; onPick: (r: Recipe) => void; onClose: () => void }) {
+export function RecipePicker({ recipes, onPick, onClose }: { recipes: Recipe[]; onPick: (r: Recipe) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
   const list = useMemo(() => {
     const w = q.toLowerCase().split(/\s+/).filter(Boolean)
