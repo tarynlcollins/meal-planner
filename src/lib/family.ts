@@ -21,6 +21,8 @@ export interface KidItem {
   id: string
   name: string
   emoji: string
+  /** your own photo; shown instead of the emoji when set */
+  photoUrl?: string
   /** what to pull out, one per line, e.g. "1 bagel\ncream cheese" (blank = just the item itself) */
   grab?: string
   /** how to make it, one step per line (blank = nothing to cook) */
@@ -70,6 +72,9 @@ export const DEFAULT_CATEGORIES: KidCategory[] = [
     item('juice', 'Juice', '🧃', 'juice'),
   ] },
 ]
+
+/** Food pictures to pick from without hunting on the keyboard. */
+export const FOOD_EMOJI = ['🥯', '🧇', '🥞', '🍳', '🥚', '🥓', '🍞', '🥪', '🌭', '🍔', '🍕', '🌮', '🌯', '🍝', '🍜', '🍚', '🍗', '🍖', '🐟', '🧀', '🥣', '🥗', '🍎', '🍏', '🍌', '🍓', '🫐', '🍇', '🍊', '🍉', '🍍', '🥭', '🍑', '🍐', '🥝', '🥕', '🥦', '🌽', '🥒', '🫑', '🥔', '🍟', '🥛', '💧', '🧃', '🥤', '🍪', '🧁', '🍦', '🥨', '🍿', '🍫', '🍽️']
 
 export function findItem(categories: KidCategory[], id: string): KidItem | undefined {
   for (const c of categories) for (const i of c.items) if (i.id === id) return i

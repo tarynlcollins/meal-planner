@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { KidPic } from '../components/KidPic'
 import { findItem, grownUpQuestion, type Kid } from '../lib/family'
 import { setKidLock } from '../lib/kidLock'
 import { useFamilySetup, useKidOrders } from '../lib/useFamily'
@@ -109,7 +110,7 @@ export default function KidsMenu() {
             {cat.items.map((it) => (
               <li key={it.id}>
                 <button className={picks[cat.id] === it.id ? 'picked' : ''} onClick={() => pick(cat.id, it.id)}>
-                  <div className="kids-photo kids-emoji-tile"><span>{it.emoji}</span></div>
+                  <div className="kids-photo kids-emoji-tile"><KidPic item={it} /></div>
                   <strong>{it.name}</strong>
                 </button>
               </li>
@@ -122,7 +123,7 @@ export default function KidsMenu() {
           <h1>Your plate, {kid.name}</h1>
           {plate.length ? (
             <ul className="kids-plate">
-              {plate.map((i) => <li key={i.id}><span>{i.emoji}</span><strong>{i.name}</strong></li>)}
+              {plate.map((i) => <li key={i.id}><KidPic item={i} className="kids-plate-pic" /><strong>{i.name}</strong></li>)}
             </ul>
           ) : (
             <p>Your plate is empty! Go back and pick something.</p>

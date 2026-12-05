@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
-import type { KidCategory, KidItem } from '../lib/family'
+import { KidPic } from '../components/KidPic'
+import { repo } from '../lib/repo'
+import { FOOD_EMOJI, type KidCategory, type KidItem } from '../lib/family'
 import { useFamilySetup } from '../lib/useFamily'
 import { newId } from '../lib/types'
 
@@ -54,7 +56,7 @@ export default function KidsMenuSetup() {
               {c.items.map((it) => (
                 <li key={it.id}>
                   <button className="kid-item" onClick={() => setEditing({ cat: c.id, item: it, isNew: false })}>
-                    <span>{it.emoji}</span> {it.name}
+                    <KidPic item={it} /> {it.name}
                   </button>
                   <button className="icon-btn" onClick={() => updateCat(c.id, (x) => ({ ...x, items: x.items.filter((y) => y.id !== it.id) }))} aria-label={`Remove ${it.name}`}><Icon name="x" size={14} /></button>
                 </li>
@@ -79,6 +81,22 @@ export default function KidsMenuSetup() {
 
 function ItemSheet({ item, isNew, onSave, onClose }: { item: KidItem; isNew: boolean; onSave: (i: KidItem) => void; onClose: () => void }) {
   const [it, setIt] = useState(item)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [uploading, setUploading] = useState(false)
+  const [photoError, setPhotoError] = useState('')
+  async function onPhoto(file?: File) {
+    if (!file) return
+    setUploading(true)
+    setPhotoError('')
+    try {
+      setIt((x) => ({ ...x, photoUrl: undefined }))
+      const url = await repo.uploadPhoto(file)
+      setIt((x) => ({ ...x, photoUrl: url }))
+    } catch (e: any) {
+      setPhotoError(`Couldn’t add that photo: ${e?.message ?? e}`)
+    }
+    setUploading(false)
+  }
   return (
     <div className="sheet-backdrop" onClick={onClose}>
       <form className="picker cook-edit-sheet kid-item-sheet" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); onSave(it) }}>
@@ -86,9 +104,26 @@ function ItemSheet({ item, isNew, onSave, onClose }: { item: KidItem; isNew: boo
           <h2>{isNew ? 'New item' : it.name}</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" size={18} /></button>
         </div>
-        <div className="kid-item-row">
-          <label className="field kid-emoji-field"><span>Picture</span><input value={it.emoji} onChange={(e) => setIt({ ...it, emoji: e.target.value })} placeholder="🥯" /></label>
-          <label className="field"><span>Name</span><input value={it.name} onChange={(e) => setIt({ ...it, name: e.target.value })} placeholder="e.g. Bagel" autoFocus={isNew} /></label>
+        <label className="field"><span>Name</span><input value={it.name} onChange={(e) => setIt({ ...it, name: e.target.value })} placeholder="e.g. Bagel" autoFocus={isNew} /></label>
+        <div className="field">
+          <span>Picture</span>
+          <div className="kid-pic-row">
+            <div className="kid-pic-now"><KidPic item={it} /></div>
+            <button type="button" className="btn" onClick={() => fileRef.current?.click()} disabled={uploading}>
+              <Icon name="camera" size={18} /> {uploading ? 'Adding…' : it.photoUrl ? 'Change photo' : 'Use a photo'}
+            </button>
+            {it.photoUrl && <button type="button" className="btn btn-ghost-danger" onClick={() => setIt({ ...it, photoUrl: undefined })}>Remove photo</button>}
+          </div>
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
+          {photoError && <p className="error">{photoError}</p>}
+          <p className="muted small">{it.photoUrl ? 'Remove the photo to use a picture below instead.' : 'Or tap a picture:'}</p>
+          {!it.photoUrl && (
+            <div className="emoji-grid" role="listbox" aria-label="Pictures">
+              {FOOD_EMOJI.map((e) => (
+                <button type="button" key={e} className={it.emoji === e ? 'on' : ''} onClick={() => setIt({ ...it, emoji: e })} aria-label={e}>{e}</button>
+              ))}
+            </div>
+          )}
         </div>
         <label className="field"><span>What to grab <em>one per line</em></span>
           <textarea rows={3} value={it.grab ?? ''} onChange={(e) => setIt({ ...it, grab: e.target.value })} placeholder={'1 bagel\ncream cheese'} />
@@ -96,7 +131,6 @@ function ItemSheet({ item, isNew, onSave, onClose }: { item: KidItem; isNew: boo
         <label className="field"><span>How to make it <em>one step per line, or leave blank</em></span>
           <textarea rows={3} value={it.steps ?? ''} onChange={(e) => setIt({ ...it, steps: e.target.value })} placeholder={'Slice the bagel and toast it.\nSpread with cream cheese.'} />
         </label>
-        <p className="muted small">For the picture, tap the box and use your keyboard’s emoji button.</p>
         <div className="cook-edit-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={!it.name.trim()}>Save</button>

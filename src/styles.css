@@ -803,3 +803,16 @@ details.clipper[open] summary { margin-bottom: 10px; }
 .kids-plate li strong { font-size: 20px; }
 .kids-plate-actions { width: 100%; max-width: 440px; }
 .kids-yes:disabled { opacity: .5; }
+.kid-pic-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.kid-item .kid-pic-img { width: 30px; height: 30px; border-radius: 50%; }
+.kids-emoji-tile .kid-pic-img { position: absolute; inset: 0; }
+.kids-emoji-tile { position: relative; }
+.kids-plate .kid-pic-img { width: 84px; height: 84px; border-radius: 20px; }
+.kids-plate-pic { font-size: 64px; line-height: 1; }
+.kid-pic-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kid-pic-now { width: 64px; height: 64px; border-radius: 18px; overflow: hidden; background: var(--green-soft); display: grid; place-items: center; font-size: 38px; flex: none; }
+.kid-pic-row .btn-ghost-danger { height: 46px; }
+.emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 4px; max-height: 200px; overflow-y: auto; padding: 2px; }
+.emoji-grid button { height: 46px; border-radius: 12px; font-size: 26px; }
+.emoji-grid button:hover { background: var(--bg); }
+.emoji-grid button.on { background: var(--green-soft); box-shadow: inset 0 0 0 2px var(--green); }
