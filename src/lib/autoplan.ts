@@ -46,7 +46,7 @@ function score(r: Recipe, day: string, chosen: Recipe[], recentIds: Set<string>,
   const t = totalTime(r)
   if (dow >= 1 && dow <= 4 && t && t > 50) s -= 1.2 // weeknight: keep it quick
   if ((dow === 0 || dow === 6) && t && t > 50) s += 0.3
-  return s + rand() * 1.5
+  return s + rand() * 2.5 // enough shuffle that the same favorites don't win every time
 }
 
 /** Pick one dinner for `day`, avoiding what's already chosen and recently eaten. */

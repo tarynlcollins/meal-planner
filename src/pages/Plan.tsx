@@ -6,6 +6,7 @@ import { Photo } from '../components/Photo'
 import { pickDinner, planDays } from '../lib/autoplan'
 import { addDays, parseDay, today, type PlanEntry } from '../lib/planRepo'
 import { usePlan, usePlanStart, weekDays } from '../lib/usePlan'
+import { useKv } from '../lib/useKv'
 import { useRecipes } from '../lib/useRecipes'
 import { formatMinutes, totalTime, type Recipe } from '../lib/types'
 
@@ -16,6 +17,17 @@ export default function Plan() {
   const days = weekDays(start)
   const { recipes } = useRecipes()
   const { entries, recentIds, error, add, replace, moveTo, remove } = usePlan(start)
+  // meals you swapped away or cleared: left out of suggestions for 3 weeks
+  const [skipped, setSkipped] = useKv<Record<string, string>>('skippedPicks', {})
+  const avoid = useMemo(() => {
+    const cutoff = addDays(today(), -21)
+    return new Set([...recentIds, ...Object.entries(skipped).filter(([, d]) => d >= cutoff).map(([id]) => id)])
+  }, [recentIds, skipped])
+  const skip = (id: string) => {
+    const cutoff = addDays(today(), -21)
+    const keep = Object.fromEntries(Object.entries(skipped).filter(([, d]) => d >= cutoff))
+    setSkipped({ ...keep, [id]: today() })
+  }
   const [dragging, setDragging] = useState<PlanEntry | null>(null)
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -37,7 +49,7 @@ export default function Plan() {
     if (!recipes) return
     setBusy(true)
     const empty = days.filter((d) => !byDay.has(d))
-    for (const { day, recipe } of planDays(recipes, empty, chosen(), recentIds)) await add(day, recipe.id)
+    for (const { day, recipe } of planDays(recipes, empty, chosen(), avoid)) await add(day, recipe.id)
     setBusy(false)
   }
 
@@ -45,7 +57,8 @@ export default function Plan() {
     if (!recipes) return
     const others = chosen().filter((r) => r.id !== e.recipeId)
     const current = byId.get(e.recipeId)
-    const r = pickDinner(recipes, e.day, current ? [...others, current] : others, recentIds)
+    skip(e.recipeId)
+    const r = pickDinner(recipes, e.day, current ? [...others, current] : others, new Set([...avoid, e.recipeId]))
     if (r) await replace(e, r.id)
   }
 
@@ -114,7 +127,7 @@ export default function Plan() {
                   <div className="day-tools">
                     <button className="icon-btn big" onClick={() => swap(e)} aria-label="Swap for something else" title="Swap"><Icon name="shuffle" size={18} /></button>
                     <button className="icon-btn big" onClick={() => setPicking({ day, entry: e })} aria-label="Choose a recipe" title="Choose"><Icon name="edit" size={18} /></button>
-                    <button className="icon-btn big" onClick={() => remove(e)} aria-label="Clear this night" title="Clear"><Icon name="x" size={18} /></button>
+                    <button className="icon-btn big" onClick={() => { skip(e.recipeId); remove(e) }} aria-label="Clear this night" title="Clear"><Icon name="x" size={18} /></button>
                   </div>
                 </Meal>
               ) : (
@@ -124,7 +137,7 @@ export default function Plan() {
                     <button
                       className="chip"
                       onClick={async () => {
-                        const pick = recipes && pickDinner(recipes, day, chosen(), recentIds)
+                        const pick = recipes && pickDinner(recipes, day, chosen(), avoid)
                         if (pick) await add(day, pick.id)
                       }}
                     >
