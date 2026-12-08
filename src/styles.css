@@ -630,3 +630,12 @@ details.clipper[open] summary { margin-bottom: 10px; }
 .alexa-list li > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .alexa-list li span { font-size: 13px; color: var(--ink-3); }
 .page.alexa { padding-bottom: 130px; }
+
+/* check at home */
+.leaf-btn { color: #b9c2bc; }
+.leaf-btn.on { color: var(--green); background: var(--green-soft); }
+.check-home { background: var(--green-soft); border-radius: 20px; padding: 4px 0 2px; }
+.check-home h3 { display: flex; align-items: center; gap: 6px; color: var(--green-dark); padding-left: 14px; }
+.check-home .items li { border-top-color: rgba(46, 159, 94, .15); }
+.check-home .need-btn { background: #fff; }
+.check-home .have-btn { background: var(--green); color: #fff; }

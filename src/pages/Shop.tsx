@@ -19,6 +19,8 @@ export default function Shop() {
   const [prefs, setPrefs] = useKv<Record<string, Store>>('storePrefs', {})
   // item key -> the day it was checked off (older lists stored a plain array of keys)
   const [checkedRaw, setChecked] = useKv<Record<string, string> | string[]>(`checked:${start}`, {})
+  // items to look for at home before ordering: item key -> day flagged
+  const [flags, setFlags] = useKv<Record<string, string>>('checkAtHome', {})
   const [voiceAll, setVoiceLocal] = useKv<VoiceExtra[]>('voiceExtras', [])
   const day = today()
   // bought on an earlier day -> gone from the list
@@ -95,9 +97,23 @@ export default function Shop() {
   const toBuy = inStore.filter((i) => !i.staple && !checkedSet.has(i.key))
   const pantry = inStore.filter((i) => i.staple && !checkedSet.has(i.key))
   const done = inStore.filter((i) => checked[i.key] === day)
+  const toCheck = inStore.filter((i) => flags[i.key] && !checkedSet.has(i.key))
+  const flagged = new Set(Object.keys(flags))
   const counts = Object.fromEntries(STORES.map((s) => [s, items.filter((i) => storeOf(i) === s && !checkedSet.has(i.key) && !i.staple).length]))
 
+  function toggleFlag(i: ShopItem) {
+    const next = { ...flags }
+    if (next[i.key]) delete next[i.key]
+    else next[i.key] = today()
+    setFlags(next)
+  }
   function toggle(i: ShopItem) {
+    // ticked off -> no longer needs checking
+    if (flags[i.key] && !checked[i.key]) {
+      const f = { ...flags }
+      delete f[i.key]
+      setFlags(f)
+    }
     if (i.voice) {
       const done = !checked[i.key]
       updateVoice((list) => list.map((v) => (v.key === i.key ? { ...v, doneOn: done ? day : undefined } : v)))
@@ -202,12 +218,26 @@ export default function Shop() {
         <div className="day-meal skeleton" />
       ) : (
         <>
-          <Aisles items={toBuy} checked={checkedSet} onToggle={toggle} onMove={move} onRemove={removeExtra} onEdit={setEditing} store={store} />
+          {toCheck.length > 0 && (
+            <section className="aisle check-home">
+              <h3><Icon name="leaf" size={15} fill /> Check at home ({toCheck.length})</h3>
+              <ul className="items">
+                {toCheck.map((i) => (
+                  <li key={i.key}>
+                    <div className="item-text"><strong>{i.amounts && <span className="item-amt">{i.amounts}</span>}{i.name}</strong>{i.recipes.length > 0 && <span>{i.recipes.map((r) => r.title).join(', ')}</span>}</div>
+                    <button className="move-btn have-btn" onClick={() => toggle(i)}>Have it</button>
+                    <button className="move-btn need-btn" onClick={() => toggleFlag(i)}>Need it</button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <Aisles items={toBuy} checked={checkedSet} flagged={flagged} onFlag={toggleFlag} onToggle={toggle} onMove={move} onRemove={removeExtra} onEdit={setEditing} store={store} />
           {toBuy.length === 0 && <p className="muted center-text">Nothing left to buy at {store}. 🎉</p>}
           {pantry.length > 0 && (
             <section className="aisle pantry">
               <h3>Check your pantry</h3>
-              <ItemList items={pantry} checked={checkedSet} onToggle={toggle} onMove={move} onRemove={removeExtra} onEdit={setEditing} store={store} />
+              <ItemList items={pantry} checked={checkedSet} flagged={flagged} onFlag={toggleFlag} onToggle={toggle} onMove={move} onRemove={removeExtra} onEdit={setEditing} store={store} />
             </section>
           )}
           {done.length > 0 && (
@@ -215,7 +245,7 @@ export default function Shop() {
               <button className="done-toggle" onClick={() => setShowDone(!showDone)}>
                 {showDone ? 'Hide' : 'Show'} shopped today ({done.length})
               </button>
-              {showDone && <ItemList items={done} checked={checkedSet} onToggle={toggle} onMove={move} onRemove={removeExtra} onEdit={setEditing} store={store} />}
+              {showDone && <ItemList items={done} checked={checkedSet} flagged={flagged} onFlag={toggleFlag} onToggle={toggle} onMove={move} onRemove={removeExtra} onEdit={setEditing} store={store} />}
             </section>
           )}
           {hidden.length > 0 && (
@@ -313,7 +343,7 @@ function EditItem({ item, onClose, onRename, onSkip, onNever }: { item: ShopItem
   )
 }
 
-type ListProps = { items: ShopItem[]; checked: Set<string>; onToggle: (i: ShopItem) => void; onMove: (i: ShopItem) => void; onRemove: (i: ShopItem) => void; onEdit: (i: ShopItem) => void; store: Store }
+type ListProps = { items: ShopItem[]; checked: Set<string>; flagged: Set<string>; onFlag: (i: ShopItem) => void; onToggle: (i: ShopItem) => void; onMove: (i: ShopItem) => void; onRemove: (i: ShopItem) => void; onEdit: (i: ShopItem) => void; store: Store }
 
 function Aisles(props: ListProps) {
   const groups = AISLES.map((a) => [a, props.items.filter((i) => i.aisle === a)] as const).filter(([, l]) => l.length)
@@ -329,7 +359,7 @@ function Aisles(props: ListProps) {
   )
 }
 
-function ItemList({ items, checked, onToggle, onMove, onRemove, onEdit, store }: ListProps) {
+function ItemList({ items, checked, flagged, onFlag, onToggle, onMove, onRemove, onEdit, store }: ListProps) {
   const other = store === 'Albertsons' ? 'Costco' : 'Albertsons'
   return (
     <ul className="items">
@@ -346,6 +376,17 @@ function ItemList({ items, checked, onToggle, onMove, onRemove, onEdit, store }:
           {i.custom
             ? <button className="icon-btn" onClick={() => onRemove(i)} aria-label="Remove"><Icon name="x" size={14} /></button>
             : <button className="icon-btn" onClick={() => onEdit(i)} aria-label={`Rename or leave off ${i.name}`}><Icon name="edit" size={15} /></button>}
+          {!checked.has(i.key) && (
+            <button
+              className={`icon-btn leaf-btn${flagged.has(i.key) ? ' on' : ''}`}
+              onClick={() => onFlag(i)}
+              aria-pressed={flagged.has(i.key)}
+              aria-label={flagged.has(i.key) ? `Don't need to check ${i.name} at home` : `Check at home for ${i.name}`}
+              title="Check at home"
+            >
+              <Icon name="leaf" size={16} fill={flagged.has(i.key)} />
+            </button>
+          )}
           <button className="move-btn" onClick={() => onMove(i)}>→ {other}</button>
         </li>
       ))}
