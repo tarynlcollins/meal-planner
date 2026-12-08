@@ -224,7 +224,7 @@ export default function Shop() {
               <ul className="items">
                 {toCheck.map((i) => (
                   <li key={i.key}>
-                    <div className="item-text"><strong>{i.amounts && <span className="item-amt">{i.amounts}</span>}{i.name}</strong>{i.recipes.length > 0 && <span>{i.recipes.map((r) => r.title).join(', ')}</span>}</div>
+                    <div className="item-text"><strong>{i.amounts && <span className="item-amt">{i.amounts}</span>}{i.name}</strong>{i.recipes.length > 0 && <span className="item-recipes">{i.recipes.length > 1 ? i.recipes.map((r) => `• ${r.title}`).join('\n') : i.recipes[0].title}</span>}</div>
                     <button className="move-btn have-btn" onClick={() => toggle(i)}>Have it</button>
                     <button className="move-btn need-btn" onClick={() => toggleFlag(i)}>Need it</button>
                   </li>
@@ -371,7 +371,7 @@ function ItemList({ items, checked, flagged, onFlag, onToggle, onMove, onRemove,
           <div className="item-text" onClick={() => onToggle(i)}>
             <strong>{i.amounts && <span className="item-amt">{i.amounts}</span>}{i.name}</strong>
             {i.voice && <span className="voice-tag">Added with Alexa</span>}
-            {i.recipes.length > 0 && <span>{i.recipes.length > 1 ? `${i.recipes.length} recipes` : i.recipes[0].title}</span>}
+            {i.recipes.length > 0 && <span className="item-recipes">{i.recipes.length > 1 ? i.recipes.map((r) => `• ${r.title}`).join('\n') : i.recipes[0].title}</span>}
           </div>
           {i.custom
             ? <button className="icon-btn" onClick={() => onRemove(i)} aria-label="Remove"><Icon name="x" size={14} /></button>

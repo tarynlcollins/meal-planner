@@ -639,3 +639,4 @@ details.clipper[open] summary { margin-bottom: 10px; }
 .check-home .items li { border-top-color: rgba(46, 159, 94, .15); }
 .check-home .need-btn { background: #fff; }
 .check-home .have-btn { background: var(--green); color: #fff; }
+.item-text span.item-recipes { white-space: pre-line; overflow: visible; line-height: 1.35; }
