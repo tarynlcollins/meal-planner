@@ -9,6 +9,8 @@ import { useRecipeActions, useRecipes } from '../lib/useRecipes'
 import type { Recipe } from '../lib/types'
 
 type Extra = { key: string; name: string }
+/** Items added by voice through Alexa (see api/_alexa/intents/shopping.ts). Not tied to a week. */
+type VoiceExtra = { key: string; name: string; addedAt: string; doneOn?: string }
 
 export default function Shop() {
   const [start] = usePlanStart()
@@ -17,7 +19,20 @@ export default function Shop() {
   const [prefs, setPrefs] = useKv<Record<string, Store>>('storePrefs', {})
   // item key -> the day it was checked off (older lists stored a plain array of keys)
   const [checkedRaw, setChecked] = useKv<Record<string, string> | string[]>(`checked:${start}`, {})
-  const checked: Record<string, string> = Array.isArray(checkedRaw) ? Object.fromEntries(checkedRaw.map((k) => [k, ''])) : checkedRaw
+  const [voiceAll, setVoiceLocal] = useKv<VoiceExtra[]>('voiceExtras', [])
+  const day = today()
+  // bought on an earlier day -> gone from the list
+  const voice = voiceAll.filter((v) => !v.doneOn || v.doneOn >= day)
+  const checked: Record<string, string> = {
+    ...(Array.isArray(checkedRaw) ? Object.fromEntries(checkedRaw.map((k) => [k, ''])) : checkedRaw),
+    ...Object.fromEntries(voice.filter((v) => v.doneOn).map((v) => [v.key, v.doneOn as string])),
+  }
+  /** Change voice items starting from the latest saved copy, so an item Alexa just added isn't lost. */
+  async function updateVoice(change: (list: VoiceExtra[]) => VoiceExtra[]) {
+    const latest = (await planRepo.getKv<VoiceExtra[]>('voiceExtras').catch(() => undefined)) ?? voiceAll
+    const monthAgo = addDays(day, -30)
+    setVoiceLocal(change(latest).filter((v) => !v.doneOn || v.doneOn >= monthAgo))
+  }
   const [lastChecked, setLastChecked] = useState<ShopItem | null>(null)
   const { patch } = useRecipeActions()
   const [extras, setExtras] = useKv<Extra[]>(`extras:${start}`, [])
@@ -38,11 +53,16 @@ export default function Shop() {
     })
     const built = shoppingList(meals, rules)
     const custom: ShopItem[] = extras.map((x) => ({ key: x.key, name: x.name, amounts: '', aisle: aisleFor(x.name), staple: false, recipes: [], custom: true }))
+    // voice items join the list like typed ones; anything already on it shows once
+    const onList = new Set([...built.items.map((i) => `extra:${i.key}`), ...custom.map((i) => i.key)])
+    const spoken: ShopItem[] = voice
+      .filter((v) => !onList.has(v.key))
+      .map((v) => ({ key: v.key, name: v.name, amounts: '', aisle: aisleFor(v.name), staple: false, recipes: [], custom: true, voice: true }))
     return {
-      items: [...built.items, ...custom].sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name)),
+      items: [...built.items, ...custom, ...spoken].sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name)),
       hidden: built.hidden,
     }
-  }, [recipes, entries, extras, rules])
+  }, [recipes, entries, extras, rules, voiceAll])
 
   function rename(i: ShopItem, to: string) {
     const from = i.renamedFrom ?? i.key
@@ -72,14 +92,19 @@ export default function Shop() {
   const storeOf = (i: ShopItem): Store => prefs[i.key] ?? 'Albertsons'
   const inStore = items.filter((i) => storeOf(i) === store)
   const checkedSet = new Set(Object.keys(checked))
-  const day = today()
   const toBuy = inStore.filter((i) => !i.staple && !checkedSet.has(i.key))
   const pantry = inStore.filter((i) => i.staple && !checkedSet.has(i.key))
   const done = inStore.filter((i) => checked[i.key] === day)
   const counts = Object.fromEntries(STORES.map((s) => [s, items.filter((i) => storeOf(i) === s && !checkedSet.has(i.key) && !i.staple).length]))
 
   function toggle(i: ShopItem) {
-    const next = { ...checked }
+    if (i.voice) {
+      const done = !checked[i.key]
+      updateVoice((list) => list.map((v) => (v.key === i.key ? { ...v, doneOn: done ? day : undefined } : v)))
+      setLastChecked(done ? i : null)
+      return
+    }
+    const next = { ...checkedRaw && !Array.isArray(checkedRaw) ? checkedRaw : Object.fromEntries((checkedRaw as string[]).map((k) => [k, ''])) }
     if (i.key in next) {
       delete next[i.key]
       if (lastChecked?.key === i.key) setLastChecked(null)
@@ -114,7 +139,8 @@ export default function Shop() {
     if (r) patch(r, { ingredients: r.ingredients.filter((g) => normalizeName(g.name) !== from) })
   }
   const move = (i: ShopItem) => setPrefs({ ...prefs, [i.key]: storeOf(i) === 'Albertsons' ? 'Costco' : 'Albertsons' })
-  const removeExtra = (i: ShopItem) => setExtras(extras.filter((x) => x.key !== i.key))
+  const removeExtra = (i: ShopItem) =>
+    i.voice ? updateVoice((list) => list.filter((v) => v.key !== i.key)) : setExtras(extras.filter((x) => x.key !== i.key))
 
   function addItem(e: React.FormEvent) {
     e.preventDefault()
@@ -128,7 +154,7 @@ export default function Shop() {
 
   const range = `${parseDay(start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${parseDay(addDays(start, 6)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
 
-  if (entries && entries.length === 0 && extras.length === 0)
+  if (entries && entries.length === 0 && extras.length === 0 && voice.length === 0)
     return (
       <div className="page">
         <div className="empty">
@@ -314,6 +340,7 @@ function ItemList({ items, checked, onToggle, onMove, onRemove, onEdit, store }:
           </button>
           <div className="item-text" onClick={() => onToggle(i)}>
             <strong>{i.amounts && <span className="item-amt">{i.amounts}</span>}{i.name}</strong>
+            {i.voice && <span className="voice-tag">Added with Alexa</span>}
             {i.recipes.length > 0 && <span>{i.recipes.length > 1 ? `${i.recipes.length} recipes` : i.recipes[0].title}</span>}
           </div>
           {i.custom

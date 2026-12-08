@@ -96,6 +96,8 @@ export interface ShopItem {
   /** the original name, when it was renamed */
   renamedFrom?: string
   custom?: boolean
+  /** added by voice (Alexa) */
+  voice?: boolean
 }
 
 export interface PlannedMeal {

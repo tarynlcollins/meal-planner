@@ -1,0 +1,34 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "my basil",
+      "intents": [
+        {
+          "name": "AddItemsIntent",
+          "slots": [{ "name": "items", "type": "AMAZON.SearchQuery" }],
+          "samples": [
+            "add {items}",
+            "add {items} to my list",
+            "add {items} to the list",
+            "add {items} to my shopping list",
+            "add {items} to the shopping list",
+            "add {items} to my grocery list",
+            "put {items} on my list",
+            "put {items} on the list",
+            "put {items} on my shopping list",
+            "we need {items}",
+            "i need {items}",
+            "we're out of {items}",
+            "we are out of {items}"
+          ]
+        },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] }
+      ],
+      "types": []
+    }
+  }
+}

@@ -11,6 +11,7 @@ import Plan from './pages/Plan'
 import Shop from './pages/Shop'
 import Cook from './pages/Cook'
 import Discover from './pages/Discover'
+import AlexaSettings from './pages/AlexaSettings'
 
 const NAV = [
   { to: '/', icon: 'calendar', label: 'Plan', end: true },
@@ -63,6 +64,7 @@ export default function App() {
           <Route path="/plan" element={<Navigate to="/" replace />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/discover" element={<Discover />} />
+          <Route path="/settings/alexa" element={<AlexaSettings />} />
           <Route path="*" element={<Library />} />
         </Routes>
       </main>

@@ -105,7 +105,7 @@ export default function Library() {
       <Link to="/add" className="fab show-mobile" aria-label="Add recipe">
         <Icon name="plus" size={26} />
       </Link>
-      <p className="build-stamp">Basil version {new Date(__BUILD__).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
+      <p className="build-stamp"><Link to="/settings/alexa" className="alexa-link">Alexa</Link> · Basil version {new Date(__BUILD__).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
       {removed && (
         <div className="toast" role="status">
           <span><Icon name="check" size={16} /> Removed {removed.title}</span>
