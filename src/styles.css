@@ -640,3 +640,9 @@ details.clipper[open] summary { margin-bottom: 10px; }
 .check-home .need-btn { background: #fff; }
 .check-home .have-btn { background: var(--green); color: #fff; }
 .item-text span.item-recipes { white-space: pre-line; overflow: visible; line-height: 1.35; }
+
+/* staples */
+.staples-intro { margin: -6px 0 16px; max-width: 560px; line-height: 1.5; }
+.staples-tip { margin: 0 0 14px; }
+.staples-btn { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 14px; }
+.staples-link { color: var(--green-dark); font-weight: 700; font-size: 14px; margin-left: 10px; }

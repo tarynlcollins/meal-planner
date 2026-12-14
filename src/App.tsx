@@ -11,12 +11,14 @@ import Plan from './pages/Plan'
 import Shop from './pages/Shop'
 import Cook from './pages/Cook'
 import Discover from './pages/Discover'
+import Staples from './pages/Staples'
 import AlexaSettings from './pages/AlexaSettings'
 
 const NAV = [
   { to: '/', icon: 'calendar', label: 'Plan', end: true },
   { to: '/recipes', icon: 'book', label: 'Recipes', end: false },
   { to: '/shop', icon: 'cart', label: 'Shop' },
+  { to: '/staples', icon: 'list', label: 'Staples' },
   { to: '/discover', icon: 'sparkle', label: 'Discover' },
 ]
 
@@ -63,6 +65,7 @@ export default function App() {
           <Route path="/recipes/:id/edit" element={<RecipeEdit />} />
           <Route path="/plan" element={<Navigate to="/" replace />} />
           <Route path="/shop" element={<Shop />} />
+          <Route path="/staples" element={<Staples />} />
           <Route path="/discover" element={<Discover />} />
           <Route path="/settings/alexa" element={<AlexaSettings />} />
           <Route path="*" element={<Library />} />
