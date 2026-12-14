@@ -7,6 +7,7 @@ import { aisleFor, AISLES, listAsText, normalizeName, shoppingList, STORES, type
 import { usePlan, usePlanStart } from '../lib/usePlan'
 import { useRecipeActions, useRecipes } from '../lib/useRecipes'
 import type { Recipe } from '../lib/types'
+import { planStaples, STAPLES_KV, type Staple } from '../lib/staples'
 
 type Extra = { key: string; name: string }
 /** Items added by voice through Alexa (see api/_alexa/intents/shopping.ts). Not tied to a week. */
@@ -45,6 +46,8 @@ export default function Shop() {
   const [rules, setRules] = useKv<ListRules>('listRules', {})
   const [editing, setEditing] = useState<ShopItem | null>(null)
   const [showHidden, setShowHidden] = useState(false)
+  const [staples] = useKv<Staple[]>(STAPLES_KV, [])
+  const [note, setNote] = useState<string | null>(null)
 
   const { items, hidden } = useMemo((): { items: ShopItem[]; hidden: HiddenItem[] } => {
     if (!recipes || !entries) return { items: [], hidden: [] }
@@ -168,6 +171,33 @@ export default function Shop() {
     setNewItem('')
   }
 
+  /** Put every staple on this week's list, flagged "check at home". Nothing is added twice. */
+  function addMyStaples() {
+    const plan = planStaples(staples, items, checkedSet, flagged)
+    if (plan.add.length) {
+      const have = new Set(extras.map((x) => x.key))
+      setExtras([...extras, ...plan.add.filter((a) => !have.has(a.key))])
+    }
+    if (plan.flag.length) setFlags({ ...flags, ...Object.fromEntries(plan.flag.map((k) => [k, day])) })
+    const n = plan.flag.length
+    setLastChecked(null)
+    setNote(
+      n === 0
+        ? 'Your staples are already on the list'
+        : `${n} staple${n === 1 ? '' : 's'} added to Check at home${plan.skipped ? ` (${plan.skipped} already on the list)` : ''}`,
+    )
+  }
+  useEffect(() => {
+    if (!note) return
+    const t = setTimeout(() => setNote(null), 4000)
+    return () => clearTimeout(t)
+  }, [note])
+  const staplesButton = staples.length > 0 ? (
+    <button className="btn staples-btn" onClick={addMyStaples}><Icon name="leaf" size={17} /> Add my staples ({staples.length})</button>
+  ) : (
+    <Link to="/staples" className="btn staples-btn"><Icon name="list" size={17} /> Set up staples</Link>
+  )
+
   const range = `${parseDay(start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${parseDay(addDays(start, 6)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
 
   if (entries && entries.length === 0 && extras.length === 0 && voice.length === 0)
@@ -178,6 +208,7 @@ export default function Shop() {
           <h2>No meals planned yet</h2>
           <p>Plan a few dinners and your shopping list builds itself.</p>
           <Link to="/" className="btn btn-primary"><Icon name="sparkle" size={18} /> Plan my week</Link>
+          {staples.length > 0 && <p><button className="btn staples-btn" onClick={addMyStaples}><Icon name="leaf" size={17} /> Or just add my staples ({staples.length})</button></p>}
         </div>
       </div>
     )
@@ -213,6 +244,10 @@ export default function Shop() {
         <input value={newItem} onChange={(e) => setNewItem(e.target.value)} placeholder={`Add something to ${store}…`} aria-label="Add an item" />
         <button className="btn btn-primary" disabled={!newItem.trim()}><Icon name="plus" size={18} /></button>
       </form>
+      <div>
+        {staplesButton}
+        {staples.length > 0 && <Link to="/staples" className="staples-link">Edit staples</Link>}
+      </div>
 
       {entries === null || !recipes ? (
         <div className="day-meal skeleton" />
@@ -270,6 +305,9 @@ export default function Shop() {
           )}
           <p className="muted plan-tip">Tap <b>→ {store === 'Albertsons' ? 'Costco' : 'Albertsons'}</b> on an item to move it. Basil remembers where you buy it next time. Tap the pencil to rename an item or leave it off.</p>
         </>
+      )}
+      {note && !lastChecked && !editing && (
+        <div className="toast" role="status"><span><Icon name="leaf" size={16} /> {note}</span></div>
       )}
       {lastChecked && !editing && (
         <div className="toast" role="status">
