@@ -1,22 +1,29 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { Photo } from '../components/Photo'
 import { pickDinner, planDays } from '../lib/autoplan'
-import { addDays, parseDay, today, type PlanEntry } from '../lib/planRepo'
+import { addDays, isoDay, parseDay, today, type PlanEntry } from '../lib/planRepo'
 import { usePlan, usePlanStart, weekDays } from '../lib/usePlan'
 import { useKv } from '../lib/useKv'
 import { useRecipes } from '../lib/useRecipes'
 import { formatMinutes, totalTime, type Recipe } from '../lib/types'
+
+/** Days shown above the week, and how many when opened up to the whole week before. */
+const EARLIER = 3
+const EARLIER_ALL = 7
 
 const fmt = (day: string, opts: Intl.DateTimeFormatOptions) => parseDay(day).toLocaleDateString(undefined, opts)
 
 export default function Plan() {
   const [start, setStart] = usePlanStart()
   const days = weekDays(start)
+  const [allEarlier, setAllEarlier] = useState(false)
+  const earlierCount = allEarlier ? EARLIER_ALL : EARLIER
+  const earlier = Array.from({ length: earlierCount }, (_, i) => addDays(start, i - earlierCount))
   const { recipes } = useRecipes()
-  const { entries, recentIds, error, add, replace, moveTo, remove } = usePlan(start)
+  const { entries, recentIds, error, add, replace, moveTo, remove } = usePlan(start, EARLIER_ALL)
   // meals you swapped away or cleared: left out of suggestions for 3 weeks
   const [skipped, setSkipped] = useKv<Record<string, string>>('skippedPicks', {})
   const avoid = useMemo(() => {
@@ -36,6 +43,12 @@ export default function Plan() {
   )
   const [picking, setPicking] = useState<{ day: string; entry?: PlanEntry } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    if (!note) return
+    const t = setTimeout(() => setNote(''), 6000)
+    return () => clearTimeout(t)
+  }, [note])
 
   const byId = useMemo(() => new Map(recipes?.map((r) => [r.id, r])), [recipes])
   const byDay = useMemo(() => {
@@ -43,7 +56,7 @@ export default function Plan() {
     for (const e of entries ?? []) if (e.slot === 'dinner') m.set(e.day, e)
     return m
   }, [entries])
-  const chosen = () => [...byDay.values()].map((e) => byId.get(e.recipeId)).filter(Boolean) as Recipe[]
+  const chosen = () => days.map((d) => byId.get(byDay.get(d)?.recipeId ?? '')).filter(Boolean) as Recipe[]
 
   async function planWeek() {
     if (!recipes) return
@@ -66,11 +79,15 @@ export default function Plan() {
     setDragging((entries ?? []).find((x) => x.id === ev.active.id) ?? null)
     navigator.vibrate?.(15)
   }
-  function onDragEnd(ev: DragEndEvent) {
+  async function onDragEnd(ev: DragEndEvent) {
     setDragging(null)
     const e = (entries ?? []).find((x) => x.id === ev.active.id)
     const day = ev.over?.id as string | undefined
-    if (e && day && day !== e.day) moveTo(e, day, byDay.get(day))
+    if (!e || !day || day === e.day) return
+    const displaced = await moveTo(e, day, byDay.get(day))
+    // a straight trade is easy to see; a dinner sent on to a later night isn't, so say where it went
+    if (displaced && displaced.day !== e.day)
+      setNote(`Now on ${fmt(displaced.day, { weekday: 'short', month: 'short', day: 'numeric' })}: ${byId.get(displaced.recipeId)?.title ?? 'that dinner'}`)
   }
   const dragRecipe = dragging && byId.get(dragging.recipeId)
 
@@ -102,6 +119,42 @@ export default function Plan() {
       {error && <p className="error">Couldn’t load your plan: {error}</p>}
 
       <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
+      <section className="earlier" aria-label="Earlier days">
+        <div className="earlier-head">
+          <h2>Earlier</h2>
+          <button className="link-btn" onClick={() => setAllEarlier(!allEarlier)} aria-expanded={allEarlier}>
+            {allEarlier ? 'Show fewer days' : 'Show the whole week before'}
+          </button>
+        </div>
+        <ol className="days">
+          {earlier.map((day) => {
+            const e = byDay.get(day)
+            const r = e && byId.get(e.recipeId)
+            const cooked = r?.lastCookedAt && isoDay(new Date(r.lastCookedAt)) >= day
+            return (
+              <DayRow key={day} day={day} className={`day ${day === today() ? 'is-today' : ''}`}>
+                <div className="day-label">
+                  <strong>{fmt(day, { weekday: 'short' })}</strong>
+                  <span>{fmt(day, { month: 'short', day: 'numeric' })}</span>
+                </div>
+                {entries === null ? (
+                  <div className="day-meal skeleton" />
+                ) : e && r ? (
+                  <Meal entry={e}>
+                    <Link to={`/recipes/${r.id}`} className="day-recipe" draggable={false}>
+                      <div className="day-thumb"><Photo src={r.photoUrl} title={r.title} /></div>
+                      <div className="day-text"><strong>{r.title}</strong></div>
+                    </Link>
+                    {cooked && <span className="cooked-badge" title="Cooked"><Icon name="check" size={13} /> <span>Cooked</span></span>}
+                  </Meal>
+                ) : (
+                  <div className="day-meal empty-day"><span>Nothing planned</span></div>
+                )}
+              </DayRow>
+            )
+          })}
+        </ol>
+      </section>
       <ol className="days">
         {days.map((day) => {
           const e = byDay.get(day)
@@ -162,7 +215,9 @@ export default function Plan() {
         ) : null}
       </DragOverlay>
       </DndContext>
-      <p className="muted plan-tip">Drag a dinner to another night to move it (on your phone, press and hold first). Tap <Icon name="shuffle" size={13} /> to swap a night for something different. Basil leaves out anything you’ve had in the last two weeks and mixes up the proteins.</p>
+      <p className="muted plan-tip">Drag a dinner to another night to move it, including one from an earlier day you didn’t get to (on your phone, press and hold first). Tap <Icon name="shuffle" size={13} /> to swap a night for something different. Basil leaves out anything you’ve had in the last two weeks and mixes up the proteins.</p>
+
+      {note && <div className="toast" role="status"><span className="toast-line">{note}</span></div>}
 
       {picking && (
         <RecipePicker
