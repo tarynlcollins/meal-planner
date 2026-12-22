@@ -28,6 +28,10 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Take over as soon as a new version has downloaded. The plugin only turns these on by itself
+        // when it injects the register script; without them an update waits until every window is closed.
+        skipWaiting: true,
+        clientsClaim: true,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
