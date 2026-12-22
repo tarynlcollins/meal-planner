@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { addDays, planRepo, today, type PlanEntry } from './planRepo'
+import { addDays, displacedDay, planRepo, today, type PlanEntry } from './planRepo'
 
 const START_KEY = 'basil.planStart'
 
@@ -27,7 +27,9 @@ export function usePlanStart(): [string, (s: string) => void] {
 
 export const weekDays = (start: string) => Array.from({ length: 7 }, (_, i) => addDays(start, i))
 
-export function usePlan(start: string) {
+/** `before` also loads that many days ahead of the week, so meals you didn't get to can be moved forward. */
+export function usePlan(start: string, before = 0) {
+  const from = addDays(start, -before)
   const end = addDays(start, 6)
   const [entries, setEntries] = useState<PlanEntry[] | null>(null)
   const [recentIds, setRecentIds] = useState<Set<string>>(new Set())
@@ -35,7 +37,7 @@ export function usePlan(start: string) {
 
   const load = useCallback(async () => {
     try {
-      const [cur, recent] = await Promise.all([planRepo.range(start, end), planRepo.range(addDays(start, -14), addDays(start, -1))])
+      const [cur, recent] = await Promise.all([planRepo.range(from, end), planRepo.range(addDays(start, -14), addDays(start, -1))])
       setEntries(cur)
       setRecentIds(new Set(recent.map((e) => e.recipeId)))
       setError('')
@@ -43,7 +45,7 @@ export function usePlan(start: string) {
       setError(e?.message ?? String(e))
       setEntries([])
     }
-  }, [start, end])
+  }, [start, from, end])
 
   useEffect(() => {
     setEntries(null)
@@ -64,14 +66,16 @@ export function usePlan(start: string) {
     setEntries((p) => p?.map((x) => (x.id === entry.id ? next : x)) ?? null)
     await planRepo.update(next)
   }
-  /** Move a meal to another day; if that day already has one, the two trade places. */
+  /** Move a meal to another day. If that day has one, it moves too (see displacedDay). Returns where it went. */
   const moveTo = async (entry: PlanEntry, day: string, other?: PlanEntry) => {
-    if (entry.day === day) return
+    if (entry.day === day) return null
     const a = { ...entry, day }
-    const b = other ? { ...other, day: entry.day } : null
+    const b = other ? { ...other, day: await displacedDay(entry, day) } : null
     setEntries((p) => p?.map((x) => (x.id === a.id ? a : b && x.id === b.id ? b : x)) ?? null)
-    await planRepo.update(a)
+    // the displaced meal first, so a dropped connection can't leave two on one night
     if (b) await planRepo.update(b)
+    await planRepo.update(a)
+    return b
   }
   const remove = async (entry: PlanEntry) => {
     setEntries((p) => p?.filter((x) => x.id !== entry.id) ?? null)

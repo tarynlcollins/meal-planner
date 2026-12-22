@@ -107,12 +107,31 @@ export const addDays = (s: string, n: number) => {
 }
 export const today = () => isoDay(new Date())
 
+/** First day from `from` onwards that isn't taken. */
+export function nextOpenDay(from: string, taken: Set<string>): string {
+  let day = from
+  while (taken.has(day)) day = addDays(day, 1)
+  return day
+}
+
+const dinnerDays = async (from: string) =>
+  new Set((await planRepo.range(from, addDays(from, 365))).filter((e) => e.slot === 'dinner').map((e) => e.day))
+
+/**
+ * Where a meal goes when another is dropped on its day. Normally the two trade places, but a
+ * leftover from a past day would push tonight's dinner into the past, so that one waits for
+ * the next open night instead.
+ */
+export async function displacedDay(moved: PlanEntry, target: string, now = today()): Promise<string> {
+  if (moved.day >= now || target < now) return moved.day
+  const from = addDays(target, 1)
+  return nextOpenDay(from, await dinnerDays(from))
+}
+
 /** Put a dinner on the first night from today that has nothing planned. Returns that day. */
 export async function addToNextOpenNight(recipeId: string): Promise<string> {
   const from = today()
-  const taken = new Set((await planRepo.range(from, addDays(from, 365))).filter((e) => e.slot === 'dinner').map((e) => e.day))
-  let day = from
-  while (taken.has(day)) day = addDays(day, 1)
+  const day = nextOpenDay(from, await dinnerDays(from))
   await planRepo.add({ day, slot: 'dinner', recipeId })
   return day
 }

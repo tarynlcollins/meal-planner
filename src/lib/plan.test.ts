@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildList, normalizeName, aisleFor, shoppingList } from './shopping'
 import { planDays, proteinOf } from './autoplan'
 import { parseIngredientBlock } from './ingredients'
+import { displacedDay, nextOpenDay } from './planRepo'
 import type { Recipe } from './types'
 
 const R = (title: string, ing: string, extra: Partial<Recipe> = {}): Recipe => ({
@@ -85,5 +86,18 @@ describe('auto plan', () => {
     expect(out).toHaveLength(7)
     // already has one this week: no second
     expect(planDays(withTry, ['2026-12-13'], [withTry[8]], new Set()).some((o) => o.recipe.toTry)).toBe(false)
+  })
+})
+
+describe('moving dinners', () => {
+  const meal = (day: string) => ({ id: 'm', day, slot: 'dinner' as const, recipeId: 'r' })
+  it('finds the next open day, across a month end', () => {
+    expect(nextOpenDay('2026-12-30', new Set(['2026-12-30', '2026-12-31']))).toBe('2027-01-01')
+    expect(nextOpenDay('2026-12-30', new Set())).toBe('2026-12-30')
+  })
+  it('trades places between upcoming nights, and when moving back to a past day', async () => {
+    expect(await displacedDay(meal('2026-12-23'), '2026-12-25', '2026-12-22')).toBe('2026-12-23')
+    expect(await displacedDay(meal('2026-12-23'), '2026-12-20', '2026-12-22')).toBe('2026-12-23')
+    expect(await displacedDay(meal('2026-12-19'), '2026-12-20', '2026-12-22')).toBe('2026-12-19')
   })
 })
