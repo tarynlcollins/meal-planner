@@ -7,7 +7,7 @@ import { aisleFor, AISLES, listAsText, normalizeName, shoppingList, STORES, type
 import { usePlan, usePlanStart } from '../lib/usePlan'
 import { useRecipeActions, useRecipes } from '../lib/useRecipes'
 import type { Recipe } from '../lib/types'
-import { planStaples, STAPLES_KV, type Staple } from '../lib/staples'
+import { planStaples, staplesNote, STAPLES_KV, type Staple } from '../lib/staples'
 
 type Extra = { key: string; name: string }
 /** Items added by voice through Alexa (see api/_alexa/intents/shopping.ts). Not tied to a week. */
@@ -173,19 +173,19 @@ export default function Shop() {
 
   /** Put every staple on this week's list, flagged "check at home". Nothing is added twice. */
   function addMyStaples() {
-    const plan = planStaples(staples, items, checkedSet, flagged)
+    const plan = planStaples(staples, items, checked, flagged, day)
     if (plan.add.length) {
       const have = new Set(extras.map((x) => x.key))
       setExtras([...extras, ...plan.add.filter((a) => !have.has(a.key))])
     }
+    if (plan.untick.length) {
+      const next = { ...(Array.isArray(checkedRaw) ? Object.fromEntries(checkedRaw.map((k) => [k, ''])) : checkedRaw) }
+      for (const k of plan.untick) delete next[k]
+      setChecked(next)
+    }
     if (plan.flag.length) setFlags({ ...flags, ...Object.fromEntries(plan.flag.map((k) => [k, day])) })
-    const n = plan.flag.length
     setLastChecked(null)
-    setNote(
-      n === 0
-        ? 'Your staples are already on the list'
-        : `${n} staple${n === 1 ? '' : 's'} added to Check at home${plan.skipped ? ` (${plan.skipped} already on the list)` : ''}`,
-    )
+    setNote(staplesNote(plan))
   }
   useEffect(() => {
     if (!note) return
