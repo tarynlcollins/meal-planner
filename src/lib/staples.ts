@@ -31,29 +31,39 @@ export type StaplesPlan = {
   add: { key: string; name: string }[]
   /** list keys to flag "check at home" (new ones and ones already on the list) */
   flag: string[]
-  /** already on the list and already flagged, or already ticked off this week */
+  /** ticked off on an earlier day: put back on the list */
+  untick: string[]
+  /** already flagged on the list, or ticked off today */
   skipped: number
 }
 
 /**
  * Works out what "Add my staples" does. A staple that is already on the list
  * (from a recipe, typed, or added with Alexa) is not added twice; it just gets
- * the check-at-home flag. Anything already ticked off this week is left alone.
+ * the check-at-home flag. Something ticked off on an earlier day comes back
+ * (a new shopping trip); only things ticked off today are left alone.
+ * `checkedOn` maps a list key to the day it was ticked off ('' = some earlier day).
  */
-export function planStaples(staples: Staple[], onList: ListItem[], checked: Set<string>, flagged: Set<string>): StaplesPlan {
+export function planStaples(staples: Staple[], onList: ListItem[], checkedOn: Record<string, string>, flagged: Set<string>, today: string): StaplesPlan {
   const keys = new Set(onList.map((i) => i.key))
-  const out: StaplesPlan = { add: [], flag: [], skipped: 0 }
+  const out: StaplesPlan = { add: [], flag: [], untick: [], skipped: 0 }
   for (const s of staples) {
     const extra = `extra:${s.key}`
     const existing = keys.has(s.key) ? s.key : keys.has(extra) ? extra : undefined
-    if (existing) {
-      if (checked.has(existing) || flagged.has(existing)) out.skipped++
-      else out.flag.push(existing)
-    } else if (checked.has(extra)) out.skipped++
-    else {
-      out.add.push({ key: extra, name: s.name })
-      out.flag.push(extra)
-    }
+    const key = existing ?? extra
+    if (checkedOn[key] === today) { out.skipped++; continue }
+    const ticked = key in checkedOn
+    if (ticked) out.untick.push(key)
+    if (existing && flagged.has(key) && !ticked) { out.skipped++; continue }
+    if (!existing) out.add.push({ key: extra, name: s.name })
+    out.flag.push(key)
   }
   return out
+}
+
+/** What to tell her afterwards. */
+export function staplesNote(p: StaplesPlan): string {
+  const n = p.flag.length
+  if (n === 0) return p.skipped ? 'Your staples are already on the list (or you got them today)' : 'No staples to add'
+  return `${n} staple${n === 1 ? '' : 's'} added to Check at home${p.skipped ? `. ${p.skipped} already on the list or bought today` : ''}`
 }

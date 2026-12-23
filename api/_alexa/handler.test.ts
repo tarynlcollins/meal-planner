@@ -128,3 +128,21 @@ describe('Alexa: security', () => {
     expect(res.status).toBe(400)
   })
 })
+
+describe('Alexa: add my staples', () => {
+  const staples = [{ key: 'milk', name: 'Milk' }, { key: 'egg', name: 'Eggs' }, { key: 'banana', name: 'Bananas' }]
+  it('adds every staple, flagged to check at home, instead of an item called "staples"', async () => {
+    const store = memoryStore({ ...allowed(), staples, voiceExtras: [{ key: 'extra:egg', name: 'Eggs', addedAt: 'x' }] })
+    const res = await handleAlexa(alexaRequest({ items: 'all my staples' }), deps(store))
+    expect(await speech(res)).toBe('Added all 3 of your staples to check at home.')
+    const voice = store.kv.get('voiceExtras') as { key: string }[]
+    expect(voice.map((v) => v.key).sort()).toEqual(['extra:banana', 'extra:egg', 'extra:milk'])
+    expect(Object.keys(store.kv.get('checkAtHome') as object).sort()).toEqual(['extra:banana', 'extra:egg', 'extra:milk'])
+  })
+  it('says so when there are no staples yet', async () => {
+    const store = memoryStore(allowed())
+    const res = await handleAlexa(alexaRequest({ items: 'my staples' }), deps(store))
+    expect(await speech(res)).toMatch(/don't have any staples/)
+    expect(store.kv.get('voiceExtras')).toBeUndefined()
+  })
+})
