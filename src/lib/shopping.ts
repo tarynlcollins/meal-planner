@@ -93,6 +93,8 @@ export interface ShopItem {
   staple: boolean
   /** which recipes it's for */
   recipes: { id: string; title: string }[]
+  /** the planned dinners it's for (see mealId) */
+  meals?: string[]
   /** the original name, when it was renamed */
   renamedFrom?: string
   custom?: boolean
@@ -101,6 +103,8 @@ export interface ShopItem {
 }
 
 export interface PlannedMeal {
+  /** which planned dinner this is (see mealId) */
+  id?: string
   recipe: Recipe
   servings?: number
 }
@@ -121,11 +125,12 @@ export interface HiddenItem {
   recipe?: { id: string; title: string }
 }
 
-export function shoppingList(meals: PlannedMeal[], rules: ListRules = {}): { items: ShopItem[]; hidden: HiddenItem[] } {
-  type Entry = { name: string; amounts: Amount[]; recipes: Map<string, string>; anyUnmeasured: boolean; renamedFrom?: string }
+/** `bought` leaves out what was already bought for a given dinner. */
+export function shoppingList(meals: PlannedMeal[], rules: ListRules = {}, bought?: (key: string, meal: string) => boolean): { items: ShopItem[]; hidden: HiddenItem[] } {
+  type Entry = { name: string; amounts: Amount[]; recipes: Map<string, string>; meals: Set<string>; anyUnmeasured: boolean; renamedFrom?: string }
   const map = new Map<string, Entry>()
   const hidden = new Map<string, HiddenItem>()
-  for (const { recipe, servings } of meals) {
+  for (const { id, recipe, servings } of meals) {
     const factor = servings && recipe.servings ? servings / recipe.servings : 1
     for (const ing of recipe.ingredients) {
       const origKey = normalizeName(ing.name)
@@ -141,12 +146,14 @@ export function shoppingList(meals: PlannedMeal[], rules: ListRules = {}): { ite
         hidden.set(key, { key, name: renamed ?? cleanName })
         continue
       }
-      const e: Entry = map.get(key) ?? { name: renamed ?? cleanName, amounts: [], recipes: new Map(), anyUnmeasured: false }
+      if (id && bought?.(key, id)) continue
+      const e: Entry = map.get(key) ?? { name: renamed ?? cleanName, amounts: [], recipes: new Map(), meals: new Set(), anyUnmeasured: false }
       if (renamed) e.renamedFrom = origKey
       const a = toAmount(ing, factor)
       if (a) e.amounts.push(a)
       else e.anyUnmeasured = true
       e.recipes.set(recipe.id, recipe.title)
+      if (id) e.meals.add(id)
       map.set(key, e)
     }
   }
@@ -168,6 +175,7 @@ export function shoppingList(meals: PlannedMeal[], rules: ListRules = {}): { ite
       aisle: aisleFor(e.name),
       staple: STAPLES.test(key),
       recipes: [...e.recipes].map(([id, title]) => ({ id, title })),
+      meals: [...e.meals],
       renamedFrom: e.renamedFrom,
     })
   }
