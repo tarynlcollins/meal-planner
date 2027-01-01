@@ -7,9 +7,10 @@ import { aisleFor, AISLES, listAsText, normalizeName, shoppingList, STORES, type
 import { usePlan, usePlanStart } from '../lib/usePlan'
 import { useRecipeActions, useRecipes } from '../lib/useRecipes'
 import type { Recipe } from '../lib/types'
+import { addExtras, mealId, tick, untick, type Tick } from '../lib/shopState'
+import { useShopState } from '../lib/useShopState'
 import { planStaples, staplesNote, STAPLES_KV, type Staple } from '../lib/staples'
 
-type Extra = { key: string; name: string }
 /** Items added by voice through Alexa (see api/_alexa/intents/shopping.ts). Not tied to a week. */
 type VoiceExtra = { key: string; name: string; addedAt: string; doneOn?: string }
 
@@ -18,27 +19,24 @@ export default function Shop() {
   const { recipes } = useRecipes()
   const { entries } = usePlan(start)
   const [prefs, setPrefs] = useKv<Record<string, Store>>('storePrefs', {})
-  // item key -> the day it was checked off (older lists stored a plain array of keys)
-  const [checkedRaw, setChecked] = useKv<Record<string, string> | string[]>(`checked:${start}`, {})
+  // typed items and ticks: one list that carries on from day to day
+  const { state: shop, update: updateShop, offline } = useShopState()
+  const extras = shop?.extras ?? []
+  const ticks = shop?.checked ?? {}
   // items to look for at home before ordering: item key -> day flagged
   const [flags, setFlags] = useKv<Record<string, string>>('checkAtHome', {})
   const [voiceAll, setVoiceLocal] = useKv<VoiceExtra[]>('voiceExtras', [])
   const day = today()
   // bought on an earlier day -> gone from the list
   const voice = voiceAll.filter((v) => !v.doneOn || v.doneOn >= day)
-  const checked: Record<string, string> = {
-    ...(Array.isArray(checkedRaw) ? Object.fromEntries(checkedRaw.map((k) => [k, ''])) : checkedRaw),
-    ...Object.fromEntries(voice.filter((v) => v.doneOn).map((v) => [v.key, v.doneOn as string])),
-  }
   /** Change voice items starting from the latest saved copy, so an item Alexa just added isn't lost. */
   async function updateVoice(change: (list: VoiceExtra[]) => VoiceExtra[]) {
     const latest = (await planRepo.getKv<VoiceExtra[]>('voiceExtras').catch(() => undefined)) ?? voiceAll
     const monthAgo = addDays(day, -30)
     setVoiceLocal(change(latest).filter((v) => !v.doneOn || v.doneOn >= monthAgo))
   }
-  const [lastChecked, setLastChecked] = useState<ShopItem | null>(null)
+  const [lastChecked, setLastChecked] = useState<{ item: ShopItem; before?: Tick } | null>(null)
   const { patch } = useRecipeActions()
-  const [extras, setExtras] = useKv<Extra[]>(`extras:${start}`, [])
   const [store, setStore] = useState<Store>('Albertsons')
   const [newItem, setNewItem] = useState('')
   const [copied, setCopied] = useState(false)
@@ -49,14 +47,18 @@ export default function Shop() {
   const [staples] = useKv<Staple[]>(STAPLES_KV, [])
   const [note, setNote] = useState<string | null>(null)
 
-  const { items, hidden } = useMemo((): { items: ShopItem[]; hidden: HiddenItem[] } => {
-    if (!recipes || !entries) return { items: [], hidden: [] }
+  const { items, hidden, stillNeeded } = useMemo((): { items: ShopItem[]; hidden: HiddenItem[]; stillNeeded: Set<string> } => {
+    if (!recipes || !entries || !shop) return { items: [], hidden: [], stillNeeded: new Set() }
     const byId = new Map(recipes.map((r) => [r.id, r]))
     const meals = entries.flatMap((e) => {
       const r = byId.get(e.recipeId)
-      return r ? [{ recipe: r, servings: e.servings }] : []
+      return r ? [{ id: mealId(e), recipe: r, servings: e.servings }] : []
     })
-    const built = shoppingList(meals, rules)
+    const everything = shoppingList(meals, rules)
+    // bought for one dinner, then another dinner needs it too -> back on the list, for that dinner only
+    const needed = shoppingList(meals, rules, (key, meal) => !!ticks[key]?.meals.includes(meal)).items
+    const stillNeeded = new Set(needed.map((i) => i.key))
+    const built = { items: [...needed, ...everything.items.filter((i) => !stillNeeded.has(i.key))], hidden: everything.hidden }
     const custom: ShopItem[] = extras.map((x) => ({ key: x.key, name: x.name, amounts: '', aisle: aisleFor(x.name), staple: false, recipes: [], custom: true }))
     // voice items join the list like typed ones; anything already on it shows once
     const onList = new Set([...built.items.map((i) => `extra:${i.key}`), ...custom.map((i) => i.key)])
@@ -66,8 +68,15 @@ export default function Shop() {
     return {
       items: [...built.items, ...custom, ...spoken].sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name)),
       hidden: built.hidden,
+      stillNeeded,
     }
-  }, [recipes, entries, extras, rules, voiceAll])
+  }, [recipes, entries, shop, rules, voiceAll])
+
+  // item key -> the day it was ticked off
+  const checked: Record<string, string> = {
+    ...Object.fromEntries(Object.entries(ticks).filter(([k]) => !stillNeeded.has(k)).map(([k, t]) => [k, t.day])),
+    ...Object.fromEntries(voice.filter((v) => v.doneOn).map((v) => [v.key, v.doneOn as string])),
+  }
 
   function rename(i: ShopItem, to: string) {
     const from = i.renamedFrom ?? i.key
@@ -120,18 +129,18 @@ export default function Shop() {
     if (i.voice) {
       const done = !checked[i.key]
       updateVoice((list) => list.map((v) => (v.key === i.key ? { ...v, doneOn: done ? day : undefined } : v)))
-      setLastChecked(done ? i : null)
+      setLastChecked(done ? { item: i } : null)
       return
     }
-    const next = { ...checkedRaw && !Array.isArray(checkedRaw) ? checkedRaw : Object.fromEntries((checkedRaw as string[]).map((k) => [k, ''])) }
-    if (i.key in next) {
-      delete next[i.key]
-      if (lastChecked?.key === i.key) setLastChecked(null)
+    if (checked[i.key]) {
+      // straight after ticking: put it back exactly as it was
+      const before = lastChecked?.item.key === i.key ? lastChecked.before : undefined
+      updateShop((s) => untick(s, i.key, before))
+      if (lastChecked?.item.key === i.key) setLastChecked(null)
     } else {
-      next[i.key] = day
-      setLastChecked(i)
+      updateShop((s) => tick(s, i.key, day, i.meals))
+      setLastChecked({ item: i, before: ticks[i.key] })
     }
-    setChecked(next)
   }
   useEffect(() => {
     if (!lastChecked) return
@@ -159,30 +168,23 @@ export default function Shop() {
   }
   const move = (i: ShopItem) => setPrefs({ ...prefs, [i.key]: storeOf(i) === 'Albertsons' ? 'Costco' : 'Albertsons' })
   const removeExtra = (i: ShopItem) =>
-    i.voice ? updateVoice((list) => list.filter((v) => v.key !== i.key)) : setExtras(extras.filter((x) => x.key !== i.key))
+    i.voice ? updateVoice((list) => list.filter((v) => v.key !== i.key)) : updateShop((s) => ({ ...untick(s, i.key), extras: s.extras.filter((x) => x.key !== i.key) }))
 
   function addItem(e: React.FormEvent) {
     e.preventDefault()
     const name = newItem.trim()
     if (!name) return
     const key = `extra:${normalizeName(name)}`
-    if (!extras.some((x) => x.key === key)) setExtras([...extras, { key, name }])
+    // already waiting on the list -> leave it; bought before -> it comes back
+    if (!extras.some((x) => x.key === key) || checked[key]) updateShop((s) => addExtras(s, [{ key, name }]))
     if (prefs[key] !== store) setPrefs({ ...prefs, [key]: store })
     setNewItem('')
   }
 
-  /** Put every staple on this week's list, flagged "check at home". Nothing is added twice. */
+  /** Put every staple on the list, flagged "check at home". Nothing is added twice. */
   function addMyStaples() {
     const plan = planStaples(staples, items, checked, flagged, day)
-    if (plan.add.length) {
-      const have = new Set(extras.map((x) => x.key))
-      setExtras([...extras, ...plan.add.filter((a) => !have.has(a.key))])
-    }
-    if (plan.untick.length) {
-      const next = { ...(Array.isArray(checkedRaw) ? Object.fromEntries(checkedRaw.map((k) => [k, ''])) : checkedRaw) }
-      for (const k of plan.untick) delete next[k]
-      setChecked(next)
-    }
+    if (plan.add.length || plan.untick.length) updateShop((s) => addExtras(plan.untick.reduce((x, k) => untick(x, k), s), plan.add))
     if (plan.flag.length) setFlags({ ...flags, ...Object.fromEntries(plan.flag.map((k) => [k, day])) })
     setLastChecked(null)
     setNote(staplesNote(plan))
@@ -193,14 +195,14 @@ export default function Shop() {
     return () => clearTimeout(t)
   }, [note])
   const staplesButton = staples.length > 0 ? (
-    <button className="btn staples-btn" onClick={addMyStaples}><Icon name="leaf" size={17} /> Add my staples ({staples.length})</button>
+    <button className="btn staples-btn" onClick={addMyStaples} disabled={!shop}><Icon name="leaf" size={17} /> Add my staples ({staples.length})</button>
   ) : (
     <Link to="/staples" className="btn staples-btn"><Icon name="list" size={17} /> Set up staples</Link>
   )
 
   const range = `${parseDay(start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${parseDay(addDays(start, 6)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
 
-  if (entries && entries.length === 0 && extras.length === 0 && voice.length === 0)
+  if (entries && shop && entries.length === 0 && extras.every((x) => checked[x.key] && checked[x.key] !== day) && voice.length === 0)
     return (
       <div className="page">
         <div className="empty">
@@ -242,14 +244,15 @@ export default function Shop() {
 
       <form className="add-item" onSubmit={addItem}>
         <input value={newItem} onChange={(e) => setNewItem(e.target.value)} placeholder={`Add something to ${store}…`} aria-label="Add an item" />
-        <button className="btn btn-primary" disabled={!newItem.trim()}><Icon name="plus" size={18} /></button>
+        <button className="btn btn-primary" disabled={!newItem.trim() || !shop}><Icon name="plus" size={18} /></button>
       </form>
       <div>
         {staplesButton}
         {staples.length > 0 && <Link to="/staples" className="staples-link">Edit staples</Link>}
       </div>
 
-      {entries === null || !recipes ? (
+      {offline && <p className="error">{shop ? 'No connection. Your changes will save when it’s back, so keep Basil open.' : 'Couldn’t load your list. Trying again…'}</p>}
+      {entries === null || !recipes || !shop ? (
         <div className="day-meal skeleton" />
       ) : (
         <>
@@ -311,8 +314,8 @@ export default function Shop() {
       )}
       {lastChecked && !editing && (
         <div className="toast" role="status">
-          <span><Icon name="check" size={16} /> {lastChecked.name}</span>
-          <button onClick={() => toggle(lastChecked)}>Undo</button>
+          <span><Icon name="check" size={16} /> {lastChecked.item.name}</span>
+          <button onClick={() => toggle(lastChecked.item)}>Undo</button>
         </div>
       )}
       {editing && (

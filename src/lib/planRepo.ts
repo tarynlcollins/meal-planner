@@ -1,4 +1,4 @@
-import { del, get, set } from 'idb-keyval'
+import { del, get, keys, set } from 'idb-keyval'
 import { supabase } from './supabase'
 import { newId } from './types'
 
@@ -20,6 +20,8 @@ export interface PlanRepo {
   remove(id: string): Promise<void>
   getKv<T>(key: string): Promise<T | undefined>
   setKv<T>(key: string, value: T): Promise<void>
+  /** Every saved value whose key starts with `prefix`. */
+  listKv(prefix: string): Promise<{ key: string; value: unknown; updatedAt: string }[]>
 }
 
 const PLAN_KEY = 'basil.plan.v1'
@@ -48,6 +50,12 @@ class LocalPlan implements PlanRepo {
   async setKv<T>(key: string, value: T) {
     if (value === undefined) await del(`basil.kv.${key}`)
     else await set(`basil.kv.${key}`, value)
+  }
+  async listKv(prefix: string) {
+    const full = `basil.kv.${prefix}`
+    const found = (await keys()).map(String).filter((k) => k.startsWith(full))
+    // no save time is kept in the browser, and these keys end in a day, so use that
+    return Promise.all(found.map(async (k) => ({ key: k.slice('basil.kv.'.length), value: await get(k), updatedAt: k.slice(full.length) })))
   }
 }
 
@@ -88,6 +96,11 @@ class SupabasePlan implements PlanRepo {
   async setKv<T>(key: string, value: T) {
     const { error } = await this.db.from('kv').upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'owner,key' })
     if (error) throw error
+  }
+  async listKv(prefix: string) {
+    const { data, error } = await this.db.from('kv').select('key,value,updated_at').like('key', `${prefix}%`)
+    if (error) throw error
+    return (data as { key: string; value: unknown; updated_at: string }[]).map((r) => ({ key: r.key, value: r.value, updatedAt: r.updated_at }))
   }
 }
 
